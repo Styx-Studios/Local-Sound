@@ -69,8 +69,8 @@ egui_kittest = "0.37"
 # Monotonic clock; PNG decoding for images the UI shows.
 web-time = "1.1"
 image = { version = "0.25", default-features = false, features = ["png"] }
-# Log-record timestamps in the app (unmaintained upstream; see deny.toml and the ROADMAP).
-chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+# Timestamps of the app's log records: the same calendar crate the updater uses.
+jiff = { version = "0.2", default-features = false, features = ["std"] }
 # The window's event loop (the vendored fork): X11 only, for XWayland.
 winit = { version = "0.30", default-features = false, features = ["x11"] }
 # Native file dialogs: defaults on purpose (Linux gets the XDG portal through zbus, pure Rust;

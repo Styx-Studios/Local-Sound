@@ -1,24 +1,21 @@
 # Interface catalogs
 
-Translations of the app's English source text, one directory per locale, read by `craft-i18n`
-(vendored in `libs/craft-libs/crates/i18n`) and embedded by `apps/localsound/build.rs`.
+Translations of the app's English source text, one directory per locale, in the suite's format
+(`craft-i18n`, vendored in `libs/craft-libs/crates/i18n`):
 
 ```
 locales/<code>/localsound.tsv   # this app's strings
-locales/<code>/common.tsv     # optional: strings shared with the rest of the suite
 ```
 
-Format, one row per line, columns separated by a TAB: `context ⇥ English source ⇥ translation`.
-The header comment of each catalog documents the details (`@id`, `@plural`, `@msg`, escapes,
-placeholders, and the rule that a trailing "." must appear in both columns).
+Format, one row per line, columns separated by a TAB: `context <TAB> English source text <TAB>
+translation`. The header comment of each catalog documents the details (`@id`, `@plural`, `@msg`,
+escapes, placeholders, and the rule that a trailing "." must appear in both columns).
 
-- A missing translation shows the English text; coverage grows one row at a time and never fails a
-  build, a test or a release. `apps/localsound/src/i18n.rs` has a test that every embedded catalog
-  parses (`I18n::check_all`).
-- A new language: add `locales/<code>/localsound.tsv` (with its `@id language.name` row) and one row
-  to `LANGUAGES` in `apps/localsound/src/i18n.rs`. The picker and the system-language match pick it up.
+**The catalogs hold no translated rows yet.** The workstation's interface is English only in this
+version: it comes from the upstream project, which had no catalogs at the revision this app was
+ported from. Wiring its text through these catalogs is the first item of the ROADMAP. Until then
+nothing reads the catalogs; the rows the template shipped translated a shell this app does not
+have, so they were removed rather than left to lie.
+
 - Clean room: write every row from the plain meaning of the English text. Do not copy another
   product's localisation or string table; `assets/ATTRIBUTION.md` records who translated what.
-
-The catalogs are our own work (the three seeded locales are part of the template); they are not a
-copy of the upstream craft-i18n data repository.

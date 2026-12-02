@@ -110,7 +110,7 @@ fn timestamps_are_utc_with_milliseconds() {
     assert_eq!(timestamp(UNIX_EPOCH + Duration::from_secs(4_107_542_400)), "2100-03-01T00:00:00.000Z");
     // Before the epoch (a clock set wrong) clamps instead of panicking.
     assert_eq!(timestamp(UNIX_EPOCH - Duration::from_secs(5)), "1970-01-01T00:00:00.000Z");
-    // Past chrono's year range still converts via the 400-year cycle (the old code did too,
+    // Past jiff's year range still converts via the 400-year cycle (the old code did too,
     // through `civil_from_days`): never a silent reset to the epoch. Platform-safe: Windows'
     // SystemTime can't hold this instant, so it is only checked where it exists.
     // `u64::MAX / 2` seconds == `i64::MAX` seconds → year 292277026596 (old output).
@@ -119,7 +119,7 @@ fn timestamps_are_utc_with_milliseconds() {
     }
     // Years past 9999 keep the plain zero-padded year (no `+`).
     assert_eq!(timestamp(UNIX_EPOCH + Duration::from_secs(253_402_300_800)), "10000-01-01T00:00:00.000Z");
-    // 10_000_000_000_000 s is far beyond chrono's range; old output is year 318857.
+    // 10_000_000_000_000 s is far beyond jiff's range; old output is year 318857.
     // Windows' SystemTime holds only up to about year 30828, so this is checked where it fits.
     if let Some(far) = UNIX_EPOCH.checked_add(Duration::from_secs(10_000_000_000_000)) {
         assert_eq!(timestamp(far), "318857-05-20T17:46:40.000Z");

@@ -10,25 +10,7 @@
 # Clean room: every entry was written from the plain meaning of the English text in ordinary
 # computing vocabulary. No other product's localisation or translated UI was consulted; write new
 # entries the same way.
-
 @id	language.name	Português (Brasil)
-	File	Arquivo
-	Open a file.	Abrir um arquivo.
-	Choose a folder.	Escolher uma pasta.
-	Quit Local Sound	Sair do Local Sound
-	Help	Ajuda
-	Check for Updates.	Verificar atualizações.
-	About Local Sound	Sobre o Local Sound
-	Local Sound	Local Sound
-	This is the Local suite's desktop template: a window, a menu bar, an About window with an update check, translated interface, native file pickers and the craft-fonts faces. Replace this page with your app.	Este é o template de app desktop da suíte Local: uma janela, uma barra de menus, uma janela Sobre com verificação de atualizações, interface traduzida, seletores nativos de arquivo e as fontes do craft-fonts. Substitua esta página pelo seu app.
-	picked: {path}	escolhido: {path}
-	nothing picked yet	nada escolhido ainda
-	Language	Idioma
-	(following the system)	(seguindo o sistema)
-	version {version}	versão {version}
-	You are on the newest version.	Você está na versão mais recente.
-	checking for updates failed: {reason}	falha ao verificar atualizações: {reason}
-	Text files	Arquivos de texto
-	Minimize	Minimizar
-	Maximize	Maximizar
-	Close	Fechar
+
+# No translated rows yet: the workstation's interface is English only in this version (the first
+# item of the ROADMAP is wiring its text through these catalogs). A missing row shows the English text.

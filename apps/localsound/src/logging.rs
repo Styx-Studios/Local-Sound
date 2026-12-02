@@ -112,35 +112,39 @@ fn matches(name: &str, target: &str) -> bool {
 }
 
 /// `2026-10-08T07:59:17.728Z` (UTC, milliseconds). A clock before 1970 reads as the epoch.
-/// A clock far past chrono's year range still converts (the calendar repeats every 400 years), so
-/// logging never panics and never silently resets to the epoch for a convertible instant.
+/// A clock far past the calendar's usual year range still converts (the calendar repeats every 400
+/// years), so logging never panics and never silently resets to the epoch for a convertible instant.
 pub fn timestamp(t: SystemTime) -> String {
     let since = t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     // Pre-1970 is clamped to the epoch by `unwrap_or_default` above. `as_secs` is `u64`; a value
     // past `i64::MAX` seconds saturates rather than falling back to the epoch.
     let secs = i64::try_from(since.as_secs()).unwrap_or(i64::MAX);
     let (y, t) = utc_parts(secs, since.subsec_nanos());
-    // `{:04}` rather than `%Y`, which writes a `+` before years past 9999.
-    format!("{y:04}-{}", t.format("%m-%dT%H:%M:%S%.3fZ"))
+    // The year is zero-padded by hand: a formatter would prefix years past 9999 with a sign.
+    format!("{y:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z", t.month(), t.day(), t.hour(), t.minute(), t.second(), t.millisecond())
 }
 
 /// Unix seconds (+ nanos) → (proleptic Gregorian year, the same wall-clock instant moved into
-/// chrono's range by whole 400-year cycles). The calendar repeats every 400 years (146_097 days),
-/// so month, day and time of day come from chrono and only the year is carried, which keeps every
-/// `i64` exact. Replaces the old hand-rolled `civil_from_days`; chrono is the only calendar logic.
-fn utc_parts(secs: i64, nanos: u32) -> (i64, chrono::NaiveDateTime) {
-    use chrono::Datelike;
+/// 1970..2369 by whole 400-year cycles). The calendar repeats every 400 years (146_097 days), so
+/// month, day and time of day come from jiff and only the year is carried, which keeps every `i64`
+/// exact. jiff is the only calendar logic here.
+fn utc_parts(secs: i64, nanos: u32) -> (i64, jiff::civil::DateTime) {
     let (days, sod) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     let (cycles, rest) = (days.div_euclid(146_097), days.rem_euclid(146_097));
-    // `rest + 719_163` (1970-01-01 is CE day 719_163) is always a valid CE day, and `sod` < 86_400.
-    let date = i32::try_from(rest + 719_163).ok().and_then(chrono::NaiveDate::from_num_days_from_ce_opt);
-    let time = u32::try_from(sod).ok().and_then(|s| chrono::NaiveTime::from_num_seconds_from_midnight_opt(s, nanos.min(999_999_999)));
-    match (date, time) {
-        (Some(d), Some(t)) => {
-            let y = i128::from(d.year()) + i128::from(cycles) * 400;
-            (i64::try_from(y).unwrap_or(if y < 0 { i64::MIN } else { i64::MAX }), d.and_time(t))
+    // `rest` days after 1970-01-01, always inside 1970..2369; `sod` < 86_400.
+    let millis = rest
+        .checked_mul(86_400_000)
+        .and_then(|m| m.checked_add(sod * 1_000))
+        .and_then(|m| m.checked_add(i64::from(nanos / 1_000_000)))
+        .unwrap_or(i64::MAX);
+    match jiff::Timestamp::from_millisecond(millis) {
+        Ok(t) => {
+            let d = t.to_zoned(jiff::tz::TimeZone::UTC).datetime();
+            let year = i128::from(d.year()) + i128::from(cycles) * 400;
+            (i64::try_from(year).unwrap_or(if year < 0 { i64::MIN } else { i64::MAX }), d)
         }
-        _ => (1970, chrono::NaiveDateTime::default()), // unreachable
+        // Unreachable: `rest` and `sod` are bounded and the product fits an `i64`.
+        Err(_) => (1970, jiff::civil::DateTime::constant(1970, 1, 1, 0, 0, 0, 0)),
     }
 }
 

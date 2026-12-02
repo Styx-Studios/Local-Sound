@@ -32,8 +32,8 @@ egui = { workspace = true }
 clap.workspace = true
 serde_json.workspace = true
 log.workspace = true
-# Timestamps of log records (see `logging`).
-chrono.workspace = true
+# Timestamps of log records (see `logging`): the same crate the updater uses.
+jiff.workspace = true
 
 # The window's event loop (the vendored fork): X11 only, to run through XWayland where winit has
 # no drag-and-drop on Wayland.

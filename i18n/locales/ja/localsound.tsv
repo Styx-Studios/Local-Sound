@@ -10,25 +10,7 @@
 # Clean room: every entry was written from the plain meaning of the English text in ordinary
 # computing vocabulary. No other product's localisation or translated UI was consulted; write new
 # entries the same way.
-
 @id	language.name	日本語
-	File	ファイル
-	Open a file.	ファイルを開く。
-	Choose a folder.	フォルダを選択。
-	Quit Local Sound	Local Sound を終了
-	Help	ヘルプ
-	Check for Updates.	アップデートを確認。
-	About Local Sound	Local Sound について
-	Local Sound	Local Sound
-	This is the Local suite's desktop template: a window, a menu bar, an About window with an update check, translated interface, native file pickers and the craft-fonts faces. Replace this page with your app.	これは Local スイートのデスクトップテンプレートです。ウィンドウ、メニューバー、アップデート確認付きの「について」ウィンドウ、翻訳されたインターフェース、ネイティブのファイル選択、craft-fonts の書体が含まれます。このページをあなたのアプリに置き換えてください。
-	picked: {path}	選択: {path}
-	nothing picked yet	まだ何も選択されていません
-	Language	言語
-	(following the system)	(システムに従う)
-	version {version}	バージョン {version}
-	You are on the newest version.	最新バージョンです。
-	checking for updates failed: {reason}	アップデートの確認に失敗しました: {reason}
-	Text files	テキストファイル
-	Minimize	最小化
-	Maximize	最大化
-	Close	閉じる
+
+# No translated rows yet: the workstation's interface is English only in this version (the first
+# item of the ROADMAP is wiring its text through these catalogs). A missing row shows the English text.

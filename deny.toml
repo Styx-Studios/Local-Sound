@@ -116,9 +116,6 @@ ignore = [
     # servidor com chave pública; não decifra, não assina, não opera chave privada.
     { id = "RUSTSEC-2023-0071", reason = "rsa sem patch (Marvin); o cliente só verifica com chave pública" },
     { id = "RUSTSEC-2026-0387", reason = "crypto-bigint/elliptic-curve via rustls-rustcrypto; sem operação com chave privada" },
-    # Timestamps of the app's log records (apps/localsound/src/logging.rs). No vulnerability: the crate is
-    # unmaintained. Swap for jiff (already in the lock through craft-update) is on the ROADMAP.
-    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained; só carimbo de hora do log do app; troca por jiff no ROADMAP" },
     { id = "RUSTSEC-2024-0436", reason = "paste unmaintained; proc macro só em tempo de compilação" },
     { id = "RUSTSEC-2026-0370", reason = "zvariant unmaintained; pilha D-Bus do Linux (portal/acessibilidade)" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names unmaintained; pilha D-Bus do Linux (portal/acessibilidade)" },

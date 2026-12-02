@@ -796,15 +796,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "chrono"
-version = "0.4.45"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
-dependencies = [
- "num-traits",
-]
-
-[[package]]
 name = "cipher"
 version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2614,13 +2605,13 @@ checksum = "11d3d7f243d5c5a8b9bb5d6dd2b1602c0cb0b9db1621bafc7ed66e35ff9fe092"
 name = "localsound"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "clap",
  "craft-desktop-theme",
  "craft-update",
  "craft-window",
  "eframe",
  "egui",
+ "jiff",
  "localsound-audio-io",
  "localsound-automation",
  "localsound-engine",

@@ -6,7 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Local Sound - the Local suite's desktop template (egui): window, About, update check, i18n, pickers"
+description = "Local Sound: a multitrack audio workstation (tracks, mixer, built-in plugins, MIDI, score)"
 default-run = "localsound"
 
 [lints]

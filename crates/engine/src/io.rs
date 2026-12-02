@@ -92,6 +92,16 @@ pub(crate) fn write_path(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> Res
     std::fs::write(path, bytes).map_err(|err| EngineError::Io(format!("{}: {err}", path.display())))
 }
 
+/// Says so in the session messages when `what` (a command id) rendered a session that keeps
+/// third-party plugins (CLAP, VST3, Audio Units): Local Sound does not host those formats, so an
+/// offline render leaves every one of them out of the result. The render itself still runs.
+pub fn note_unhosted(e: &mut Engine, what: &str) {
+    let n = localsound_mix::instance_specs(e.session()).len();
+    if n > 0 {
+        e.message(format!("{what}: the session keeps {n} third-party plugin{} (CLAP, VST3 or Audio Units), which are not hosted here and are left out of the result", if n == 1 { "" } else { "s" }));
+    }
+}
+
 /// A bounce of the main mix, or of one bus, over a range, written to its file block by block so no
 /// bounce has to fit in memory, and rendered a slice at a time ([`Bounce::step`]) so a UI can show
 /// progress. The file appears at its path only once complete; a bounce that fails, or is dropped
@@ -650,7 +660,9 @@ fn read_bundle(bytes: &[u8], limits: BundleLimits) -> Result<(String, std::colle
         let mut data = Vec::new();
         // The declared size is hostile too: never read past it.
         f.by_ref().take(size).read_to_end(&mut data).map_err(|err| EngineError::Io(format!("bundle: {rel}: {err}")))?;
-        let is_session = !rel.contains('/') && Path::new(&rel).extension().and_then(OsStr::to_str) == Some(localsound_model::SESSION_EXTENSION);
+        // A bundle made by the app this one was ported from holds a `<name>.scraft` session.
+        let inner_is_session = |ext: &str| ext == localsound_model::SESSION_EXTENSION || ext == "scraft";
+        let is_session = !rel.contains('/') && Path::new(&rel).extension().and_then(OsStr::to_str).is_some_and(inner_is_session);
         if is_session && text.is_none() {
             text = Some(String::from_utf8(data).map_err(|_| EngineError::Io(format!("bundle: {rel} is not text")))?);
         } else {

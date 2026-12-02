@@ -15,7 +15,11 @@ pub fn trim_param() -> AutoParam {
     AutoParam::Plugin { slot: u8::MAX, param: "trim".into() }
 }
 
+/// The preset format id this app writes.
 const PRESET_FORMAT: &str = "localsound-track-preset";
+/// The preset format ids this app reads: its own, and the one of the app Local Sound was ported
+/// from, so a track preset made there loads here. The rest of the file is the same JSON.
+const READABLE_PRESET_FORMATS: [&str; 2] = [PRESET_FORMAT, "soundcraft-track-preset"];
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -273,7 +277,7 @@ fn load_preset(e: &mut Engine, p: &Value) -> Result<Value> {
     let tracks = tracks_required(e, id, p)?;
     let text = crate::io::read_text(&path)?;
     let v: Value = serde_json::from_str(&text).map_err(|err| EngineError::Io(format!("{path}: {err}")))?;
-    if v.get("format").and_then(Value::as_str) != Some(PRESET_FORMAT) {
+    if !v.get("format").and_then(Value::as_str).is_some_and(|f| READABLE_PRESET_FORMATS.contains(&f)) {
         return Err(EngineError::Io(format!("{path}: not a LocalSound track preset")));
     }
     let mut mixer: localsound_model::Mixer =

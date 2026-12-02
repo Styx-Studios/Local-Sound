@@ -83,6 +83,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 _ => localsound_audio_io::BitDepth::Int24,
             };
             let fold = fold_down_param(p, "file.bounce_stems")?;
+            crate::io::note_unhosted(e, "file.bounce_stems");
             let files = crate::io::bounce_stems_with(e, &dir, r, &localsound_audio_io::EncodeOptions { format, bit_depth, dither: bool_or(p, "dither", true), bwf: None }, fold)?;
             Ok(json!({"files": files}))
         }),
@@ -111,6 +112,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 let channels = e.session().track(t).map_or(1, |x| x.channels());
                 crate::io::refuse_longer(e.session(), "file.export_clips", &c.name, "export", c.length, crate::io::render_limit(channels))?;
             }
+            crate::io::note_unhosted(e, "file.export_clips");
             let n = crate::io::export_clips(e, &ids, &dir)?;
             Ok(json!({"written": n, "dir": dir}))
         }),
@@ -273,6 +275,7 @@ fn fold_down_param(p: &Value, id: &str) -> Result<bool> {
 }
 
 fn bounce(e: &mut Engine, p: &Value) -> Result<Value> {
+    crate::io::note_unhosted(e, "file.bounce_mix");
     let job = bounce_job(e, p)?;
     let (path, seconds) = (job.path().to_string_lossy().into_owned(), e.session().sample_rate.seconds(job.range().len()));
     let done = job.run()?;

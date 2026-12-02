@@ -20,3 +20,4 @@ mod split_into_mono;
 mod time_key_signatures;
 mod track_name_collisions;
 mod trim_to_selection;
+mod upstream_and_third_party;

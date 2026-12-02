@@ -28,7 +28,7 @@ divergências estão em `UPSTREAM-SYNC.md`.
   update, página), `i18n.rs`, `pickers.rs`, `fonts.rs`, `suite_entry.rs` (entrada do app no catálogo),
   `build.rs` (ícone/VERSIONINFO, catálogos i18n, fontes)
 - `crates/` — as crates do app (`localsound-<nome>`), em camadas conferidas pelo `cargo xtask layers`
-  (nada abaixo de L6 depende de egui, eframe, winit ou rfd):
+  (nada de L0 a L5 depende de egui, eframe, winit ou rfd; a UI é a L6):
   L0 `time` (amostras, tempo, compassos, grade) e `midi`; L1 `audio-io` (formatos de áudio, picos de
   forma de onda) e `dsp` (plugins embutidos, FFT, medidores); L2 `model` (o documento da sessão);
   L3 `mix` (motor de mixagem); L4 `engine` (registro de comandos, undo, edição, import/export,

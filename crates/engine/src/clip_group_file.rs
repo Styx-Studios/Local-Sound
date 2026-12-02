@@ -13,7 +13,11 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub const EXTENSION: &str = "scgrp";
+/// The format id this app writes.
 const FORMAT: &str = "localsound.clipgroup";
+/// The format ids this app reads: its own, and the one of the app Local Sound was ported from, so
+/// a clip group file made there opens here. The rest of the file is the same JSON.
+const READABLE_FORMATS: [&str; 2] = [FORMAT, "soundcraft.clipgroup"];
 /// Refuse files that would place absurd numbers of clips, tracks or audio files.
 const MAX_CLIPS: usize = 10_000;
 
@@ -120,7 +124,7 @@ pub fn import(e: &mut Engine, path: &str, first: Option<TrackId>, at: Samples) -
     let id = "file.import_clip_groups";
     let text = crate::io::read_text(path)?;
     let file: GroupFile = serde_json::from_str(&text).map_err(|err| EngineError::BadParams(id.into(), format!("not a clip group file: {err}")))?;
-    if file.format != FORMAT {
+    if !READABLE_FORMATS.contains(&file.format.as_str()) {
         return Err(EngineError::BadParams(id.into(), "not a LocalSound clip group file".into()));
     }
     if file.lanes.iter().map(|l| l.len().max(1)).sum::<usize>() > MAX_CLIPS || file.audio.len() > MAX_CLIPS {
@@ -283,6 +287,31 @@ mod tests {
         let r = e.execute("file.import_clip_groups", &json!({"path": path, "at": 30_000_000, "track": "Bass"})).unwrap();
         let placed = localsound_model::ClipId(r["clips"][0].as_u64().unwrap());
         assert_eq!(e.session().find_clip(placed).unwrap().1.auto_name, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_group_file_from_the_ported_app_opens_and_a_foreign_id_does_not() {
+        let dir = std::env::temp_dir().join(format!("sc-grp-upstream-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let note = json!({"pitch": 60, "velocity": 100, "release_velocity": 64, "channel": 0, "start": 0, "length": 4800});
+        let clip = json!({"id": 1, "name": "c", "start": 0, "length": 4800, "content": {"Midi": {"sequence": {"notes": [note], "ctrls": []}}}});
+        let write = |name: &str, format: &str| {
+            let p = dir.join(name);
+            let file = json!({"format": format, "version": 1, "sample_rate": 48000, "length": 4800, "lanes": [[clip]], "audio": {}});
+            std::fs::write(&p, file.to_string()).unwrap();
+            p.to_string_lossy().into_owned()
+        };
+        let mut e = crate::demo::demo_engine();
+        let upstream = write("theirs.scgrp", "soundcraft.clipgroup");
+        let r = e.execute("file.import_clip_groups", &json!({"path": upstream})).unwrap();
+        assert_eq!(r["clips"].as_array().map(Vec::len), Some(1), "a file written by the app this one was ported from opens");
+        let other = write("other.scgrp", "someone.else.clipgroup");
+        assert!(e.execute("file.import_clip_groups", &json!({"path": other})).is_err(), "any other format id is refused");
+        // What this app writes carries its own id.
+        let own = dir.join("own.scgrp").to_string_lossy().into_owned();
+        e.execute("file.export_clip_groups", &json!({"path": own, "clips": [r["clips"][0].as_u64().unwrap()]})).unwrap();
+        assert!(std::fs::read_to_string(&own).unwrap().contains(super::FORMAT));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

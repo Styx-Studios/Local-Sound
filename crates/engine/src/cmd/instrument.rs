@@ -14,7 +14,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Set Instrument",
             [],
             None,
-            "{track?, plugin: id, params?: {id: value}} — an instrument track's instrument: built-in, `clap:`, `vst3:` or `au:` id; `params` sets built-in parameters (clamped into range; unknown ids and other fields are errors)",
+            "{track?, plugin: id, params?: {id: value}} — an instrument track's instrument: a built-in instrument id (third-party formats are not hosted: a `clap:`, `vst3:` or `au:` id is an error); `params` sets built-in parameters (clamped into range; unknown ids and other fields are errors)",
             has_selection,
             set_instrument
         ),

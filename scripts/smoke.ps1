@@ -8,8 +8,10 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Out | Out-Null
-$env:LOCALSOUND_NO_PREFS = '1'
+# Keep everything the app writes inside the output folder: without a config directory of its own
+# the app creates and uses the user's real one (settings, logs, autosave).
 $env:LOCALSOUND_CONFIG_DIR = Join-Path $Out 'config'
+$env:LOCALSOUND_NO_PREFS = '1'
 Remove-Item Env:LOCALSOUND_CONTROL_PORT -ErrorAction SilentlyContinue
 $p = Start-Process -FilePath $Exe -ArgumentList @('--demo', '--no-audio', '--control', "$Port") -PassThru -RedirectStandardError (Join-Path $Out 'stderr.log') -RedirectStandardOutput (Join-Path $Out 'stdout.log')
 $script:n = 0

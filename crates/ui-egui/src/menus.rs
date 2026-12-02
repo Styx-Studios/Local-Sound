@@ -198,14 +198,64 @@ fn insert_path(roots: &mut Vec<MenuNode>, line: &str) {
     }
 }
 
-/// Catalog entries whose window this build does not have: the Video window and the Video Universe
-/// strip (Local Sound keeps the Video track in the session but decodes no pictures).
-const HIDDEN_CATALOG: &[&str] = &["Window > Video", "Window > Video Universe"];
+/// Catalog entries this build does not show: the windows it does not have (the Video window and the
+/// Video Universe strip: Local Sound keeps the Video track in the session but decodes no pictures),
+/// and the entries that only name another company's product or service.
+const HIDDEN_CATALOG: &[&str] = &[
+    "Window > Video",
+    "Window > Video Universe",
+    "View > Mix Window Views > HEAT",
+    "Track > ARA Plugins > Melodyne",
+    "Clip > ARA Plugins > Melodyne",
+    "Window > ARA Plugins",
+    "Window > Splice",
+    "Window > SoundFlow",
+    "Options > Activate HEAT",
+];
+
+/// The offline processes of `audiosuite.process` that are not also realtime plugins, by the name
+/// the Process menu shows for them.
+fn process_name(id: &str) -> Option<&'static str> {
+    match id {
+        "pitch_shift" => Some("Pitch Shift"),
+        "time_stretch" => Some("Time Stretch"),
+        "speed_ramp" => Some("Speed Ramp"),
+        "varispeed" => Some("VariSpeed"),
+        "duplicate" => Some("Duplicate"),
+        "normalize" => Some("Normalize"),
+        "reverse" => Some("Reverse"),
+        _ => None,
+    }
+}
+
+/// The Process menu lists the catalog's entries, which carry the reference product's plugin
+/// names. Each stands for one of Local Sound's own plugins or processes, so the leaf shows that
+/// name instead; where two entries stand for the same one it is listed once.
+fn relabel_process(roots: &mut [MenuNode]) {
+    let Some(process) = roots.iter_mut().find(|n| n.label == "Process") else { return };
+    for group in process.children.iter_mut() {
+        for leaf in group.children.iter_mut() {
+            if let Some((_, id)) = AUDIOSUITE.iter().find(|(path, _)| *path == leaf.path) {
+                let own = localsound_dsp::plugin_info(id).map(|info| info.name).or_else(|| process_name(id));
+                if let Some(own) = own {
+                    leaf.label = own.to_string();
+                }
+            }
+        }
+        let mut listed: Vec<String> = Vec::new();
+        group.children.retain(|leaf| {
+            if listed.contains(&leaf.label) {
+                return false;
+            }
+            listed.push(leaf.label.clone());
+            true
+        });
+    }
+}
 
 pub fn tree() -> Vec<MenuNode> {
     let mut roots: Vec<MenuNode> = Vec::new();
-    // The incumbent's Video window and Video Universe strip open nothing here: Local Sound does not
-    // decode pictures, and the Video track's lane shows each clip's name and length instead.
+    // The entries this build does not show (see `HIDDEN_CATALOG`).
     for line in catalog::catalog().iter().filter(|line| !HIDDEN_CATALOG.contains(line)) {
         insert_path(&mut roots, line);
     }
@@ -224,6 +274,7 @@ pub fn tree() -> Vec<MenuNode> {
     for (path, _) in MENU_WINDOWS {
         insert_path(&mut roots, path);
     }
+    relabel_process(&mut roots);
     roots
 }
 
@@ -798,5 +849,43 @@ mod tests {
         assert_eq!(app.ui.audiosuite.as_deref(), Some("ring_mod"));
         let info = localsound_dsp::plugin_info("ring_mod").unwrap();
         assert!(info.audiosuite && info.category == localsound_dsp::Category::Modulation);
+    }
+
+    /// Every leaf of a menu tree, with its path.
+    fn leaves(nodes: &[MenuNode], out: &mut Vec<(String, String)>) {
+        for n in nodes {
+            if n.children.is_empty() {
+                out.push((n.path.clone(), n.label.clone()));
+            }
+            leaves(&n.children, out);
+        }
+    }
+
+    #[test]
+    fn the_menu_tree_names_no_other_product() {
+        let tree = tree();
+        let mut all = Vec::new();
+        leaves(&tree, &mut all);
+        // Entries that only name another company's product or service are not shown at all.
+        for hidden in HIDDEN_CATALOG {
+            assert!(all.iter().all(|(path, _)| path != *hidden), "{hidden} is still in the menu tree");
+        }
+        // The Process menu's leaves are Local Sound's own plugins and processes, named as the app names them.
+        let process: Vec<_> = all.iter().filter(|(path, _)| path.starts_with("Process > ")).collect();
+        assert!(!process.is_empty());
+        let mut names: Vec<&str> = localsound_dsp::plugins().iter().map(|p| p.name).collect();
+        names.extend(["Pitch Shift", "Time Stretch", "Speed Ramp", "VariSpeed", "Duplicate", "Normalize", "Reverse"]);
+        for (_, label) in &process {
+            assert!(names.contains(&label.as_str()), "Process leaf `{label}` is not one of the app's plugins");
+        }
+        // Within one category, a plugin two catalog entries stand for is listed once.
+        let process_root = tree.iter().find(|n| n.label == "Process").unwrap();
+        for group in &process_root.children {
+            let mut labels: Vec<&str> = group.children.iter().map(|leaf| leaf.label.as_str()).collect();
+            let n = labels.len();
+            labels.sort();
+            labels.dedup();
+            assert_eq!(labels.len(), n, "a plugin is listed twice under Process > {}", group.label);
+        }
     }
 }

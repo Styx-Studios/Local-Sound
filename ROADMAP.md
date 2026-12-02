@@ -44,9 +44,12 @@ binary.
 - **Keyboard in menus:** the menu bar opens with the mouse only (no `Alt`+letter), the arrow keys do
   not navigate a menu, and `Esc` does not close a menu or most dialogs; a menu can open over a
   dialog.
-- **Narrow windows:** at 1000 px wide or less the transport buttons are not reachable; at the
-  minimum size (960×600) the Window menu is taller than the screen and its last items cannot be
-  reached.
+- **Narrow windows:** at 1200 px wide or less the transport buttons are cut off or gone (whole from
+  1300 px); at the minimum size (960×600) the Window menu is taller than the screen and its last
+  items cannot be reached.
+- **Keyboard:** the `Delete` key does not delete the selected clip (use Clear or `Ctrl+B`); menus
+  cannot be opened from the keyboard (no `Alt`+letter, arrow keys do not navigate).
+- **Open Recent:** the first attempt after launching the app does nothing; the second opens.
 - **Small screens:** a saved window size is reused as is; only the default (1440×860) is chosen to
   fit a 1080p screen.
 - **Names:** a track can be named with spaces only; a name of 200 characters shows a tooltip that
@@ -56,8 +59,10 @@ binary.
 - The title bar the app draws itself (GNOME on Wayland, where the desktop leaves the frame to the
   app) has text buttons (`-`, `[]`, `x`), not icons.
 - The playhead line in the Edit window has little contrast on the dark theme.
-- The names "Shuffle, Spot, Slip, Grid" (edit modes) and "Memory Locations" come from the upstream
-  project's vocabulary.
+- The names "Shuffle, Spot, Slip, Grid" (edit modes), "Memory Locations", "Beat Detective" and
+  "Elastic Properties" come from the upstream project's vocabulary.
+- The About window's Models tab credits the AI models that contributed to the upstream project,
+  with their makers' names.
 - The editor machinery for native plugin windows was removed with the hosts; what is left of it is
   the `PluginEditor` trait in the `dsp` crate, unused.
 - Clicking a third-party insert still opens an empty parameter window for it.

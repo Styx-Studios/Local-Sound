@@ -191,7 +191,7 @@ impl Default for UiState {
             workspace_dir: String::new(),
             configurations: Vec::new(),
             theme: theme::ThemeMode::Dark,
-            window_size: [1600.0, 1000.0],
+            window_size: [1440.0, 860.0],
             window_maximized: false,
             ui_scale: 1.0,
         }

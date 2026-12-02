@@ -1,7 +1,6 @@
 use super::{
-    Arc, AtomicBool, BLOCK, BTreeMap, Cmd, HashMap, HashSet, MAX_CHANNELS, MeterSnapshot, MixEngine, OLD_SESSIONS, Ordering, OutputTrouble, Plugin,
-    PluginEditor, PluginStateReader, PluginStates, PreparedInstance, Range, Receiver, Samples, Sender, Session, Shared, SyncSender, TrackId,
-    itu_stereo_fold, main_channels, record, sync_channel,
+    Arc, AtomicBool, BLOCK, Cmd, HashMap, HashSet, MAX_CHANNELS, MeterSnapshot, MixEngine, OLD_SESSIONS, Ordering, OutputTrouble, Plugin,
+    PreparedInstance, Range, Receiver, Samples, Sender, Session, Shared, SyncSender, TrackId, itu_stereo_fold, main_channels, record, sync_channel,
 };
 
 /// How the audio output is doing, for the UI.
@@ -188,7 +187,7 @@ impl AudioState {
             }
         }
         if changed {
-            // Place adopted instances now (not only once playback starts), so editors see them;
+            // Place adopted instances now (not only once playback starts);
             // `sync` creates no third-party plugins here.
             self.mix.ensure_synced(&self.session);
         }
@@ -359,13 +358,6 @@ pub(crate) struct Side {
     pub(crate) shadow: HashMap<(TrackId, usize), (String, usize, bool)>,
     /// Session sample rate the instances were prepared for.
     rate: f32,
-    /// Editor handles of the live instances.
-    pub(crate) editors: HashMap<(TrackId, usize), Box<dyn PluginEditor>>,
-    /// State readers of the live instances.
-    pub(crate) states: BTreeMap<(TrackId, usize), Box<dyn PluginStateReader>>,
-    /// Instances that refused their stored state: saves keep that state until the plugin's editor
-    /// is opened.
-    pub(crate) refused: HashSet<(TrackId, usize)>,
     garbage: Receiver<Vec<Box<dyn Plugin>>>,
     old_sessions: Option<Receiver<Arc<Session>>>,
     /// The tracks of the session last sent, to tell the audio thread which ones went.
@@ -374,16 +366,7 @@ pub(crate) struct Side {
 
 impl Side {
     pub(crate) fn new(rate: f32, garbage: Receiver<Vec<Box<dyn Plugin>>>) -> Side {
-        Side {
-            shadow: HashMap::new(),
-            rate,
-            editors: HashMap::new(),
-            states: BTreeMap::new(),
-            refused: HashSet::new(),
-            garbage,
-            old_sessions: None,
-            tracks: HashSet::new(),
-        }
+        Side { shadow: HashMap::new(), rate, garbage, old_sessions: None, tracks: HashSet::new() }
     }
 
     /// Note `s`'s tracks; the ones the previous session had and `s` doesn't.
@@ -394,8 +377,7 @@ impl Side {
         gone
     }
 
-    /// Drops retired instances (closing their editors first, inside the plugin's drop) and
-    /// replaced session snapshots.
+    /// Drops retired instances and replaced session snapshots.
     pub(crate) fn collect_garbage(&mut self) {
         while let Ok(g) = self.garbage.try_recv() {
             for p in g {
@@ -416,11 +398,6 @@ impl Side {
 
     pub(crate) fn forget(&mut self, key: (TrackId, usize)) {
         self.shadow.remove(&key);
-        self.states.remove(&key);
-        self.refused.remove(&key);
-        if let Some(mut e) = self.editors.remove(&key) {
-            e.close();
-        }
     }
 }
 
@@ -443,35 +420,6 @@ pub(crate) fn copy_meter_snapshot(source: &MeterSnapshot, out: &mut MeterSnapsho
 }
 
 impl Side {
-    pub(crate) fn capture_states(&mut self) -> PluginStates {
-        self.states.iter_mut().filter(|(k, _)| !self.refused.contains(*k)).filter_map(|(&(t, slot), r)| Some((t, slot, r.save_state()?))).collect()
-    }
-
-    pub(crate) fn changed_states(&mut self) -> Vec<(TrackId, usize)> {
-        self.editors.iter_mut().filter_map(|(k, e)| e.state_changed().then_some(*k)).collect()
-    }
-
-    pub(crate) fn capture_states_of(&mut self, slots: &[(TrackId, usize)]) -> PluginStates {
-        self.states
-            .iter_mut()
-            .filter(|(k, _)| !self.refused.contains(*k) && slots.contains(k))
-            .filter_map(|(&(t, slot), r)| Some((t, slot, r.save_state()?)))
-            .collect()
-    }
-
-    /// A plugin that marks its state changed while it loads or restores it hasn't changed.
-    pub(crate) fn add_editor(&mut self, key: (TrackId, usize), mut e: Box<dyn PluginEditor>) {
-        let _ = e.state_changed();
-        self.editors.insert(key, e);
-    }
-
-    pub(crate) fn open_editor(&mut self, key: (TrackId, usize)) -> Result<(), String> {
-        let e = self.editors.get_mut(&key).ok_or_else(|| "this plugin has no editor (or it is not loaded)".to_string())?;
-        e.open()?;
-        self.refused.remove(&key);
-        Ok(())
-    }
-
     /// Creates the third-party instances `s` needs that the audio thread does not have yet.
     pub(crate) fn prepare(&mut self, s: &Session) -> Vec<PreparedInstance> {
         self.collect_garbage();
@@ -499,16 +447,7 @@ impl Side {
             let made = localsound_mix::create_instance(&spec.id, spec.state.as_deref(), sr, BLOCK, spec.ch);
             log::debug!("plugin instance for {:?} slot {}: {} ({} ch, created: {})", spec.track, spec.slot, spec.id, spec.ch, made.is_some());
             self.shadow.insert(key, (spec.id.clone(), spec.ch, made.is_some()));
-            if let Some(localsound_mix::NewInstance { mut plugin, refused_state }) = made {
-                if let Some(e) = plugin.editor() {
-                    self.add_editor(key, e);
-                }
-                if let Some(r) = plugin.state_reader() {
-                    self.states.insert(key, r);
-                }
-                if refused_state {
-                    self.refused.insert(key);
-                }
+            if let Some(localsound_mix::NewInstance { plugin, .. }) = made {
                 out.push(PreparedInstance { track: spec.track, slot: spec.slot, id: spec.id, ch: spec.ch, plugin });
             }
         }

@@ -11,10 +11,9 @@ impl SoundApp {
         self.midi = midi_editor::MidiEditorState::default();
     }
 
-    /// The session is modified, or a plugin editor gesture still holds a state the session hasn't
-    /// taken (see `editor_states_due`): both read the plugins' states before autosaving.
+    /// The session is modified: autosave and close keep a copy of it.
     pub(crate) fn has_unsaved_changes(&self) -> bool {
-        self.engine.is_dirty() || !self.editor_states.is_empty()
+        self.engine.is_dirty()
     }
 
     /// Every two minutes, copy a modified session to the autosave folder (not while recording).
@@ -26,7 +25,6 @@ impl SoundApp {
             return;
         }
         self.last_autosave = Some(std::time::Instant::now());
-        self.capture_plugin_states();
         self.autosave_to(&dir);
     }
 
@@ -87,7 +85,6 @@ impl SoundApp {
         }
         let keep = self.has_unsaved_changes() && (recording || !self.quit_requested);
         if keep {
-            self.capture_plugin_states();
             self.write_autosave();
         }
         self.release_autosave(keep);

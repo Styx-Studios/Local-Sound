@@ -37,7 +37,7 @@ pub fn plugin_menu(app: &mut SoundApp, ui: &mut Ui, id: TrackId, slot: usize, oc
 }
 
 /// The instrument picker of an instrument track: a search field that takes typing at once, then
-/// (until something is typed) its instrument's editor and the built-in instruments.
+/// (until something is typed) its instrument's parameters window and the built-in instruments.
 pub fn instrument_menu(app: &mut SoundApp, ui: &mut Ui, id: TrackId) {
     let slot = localsound_mix::INSTRUMENT_SLOT;
     let search = MenuSearch::show(ui, egui::Id::unique(("instrument-search", id.0)), "Search instruments…");
@@ -71,8 +71,8 @@ pub fn instrument_menu(app: &mut SoundApp, ui: &mut Ui, id: TrackId) {
     }
 }
 
-/// Inserts the plugin picked in an insert's menu and, as DAWs do, opens it once the audio engine has
-/// it (`SoundApp::open_inserted`).
+/// Inserts the plugin picked in an insert's menu and, as DAWs do, opens its window
+/// (`SoundApp::open_inserted`).
 fn pick_insert(app: &mut SoundApp, ui: &Ui, id: TrackId, slot: usize, plugin: &str) {
     match app.run("mix.insert", json!({"track": id.0, "slot": slot, "plugin": plugin})) {
         Ok(_) => app.pending_open = Some((id, slot)),

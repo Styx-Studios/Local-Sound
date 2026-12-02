@@ -73,6 +73,24 @@ fn a_track_preset_from_the_ported_app_loads() {
 }
 
 #[test]
+fn exporting_counts_only_the_plugins_on_the_exported_clips_tracks() {
+    let dir = Dir::new("export-count");
+    let path = saved_demo(&dir, "song.localsound");
+    let mut session = read_json(&path);
+    track_mut(&mut session, "Kick")["mixer"]["inserts"] = json!([{"plugin": THIRD_PARTY, "state": "AAAA"}]);
+    std::fs::write(&path, session.to_string()).unwrap();
+    let mut e = Engine::default();
+    localsound_engine::io::open_session(&mut e, Path::new(&path)).unwrap();
+    let clip_of = |e: &Engine, name: &str| e.session().track_by_name(name).unwrap().clips()[0].id.0;
+
+    let clean = e.execute("file.export_clips", &json!({"dir": dir.path("clean"), "clips": [clip_of(&e, "Pad")]})).unwrap();
+    assert_eq!(clean["unhosted_plugins"], 0, "a clip of another track does not pass through the third-party insert");
+
+    let affected = e.execute("file.export_clips", &json!({"dir": dir.path("affected"), "clips": [clip_of(&e, "Kick")]})).unwrap();
+    assert_eq!(affected["unhosted_plugins"], 1, "the clip's own track has the third-party insert");
+}
+
+#[test]
 fn a_bundle_from_the_ported_app_opens() {
     let dir = Dir::new("bundle");
     let path = saved_demo(&dir, "song.localsound");

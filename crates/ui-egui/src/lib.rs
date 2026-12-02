@@ -59,7 +59,7 @@ mod services;
 mod state;
 
 #[cfg(test)]
-use app::{automation_step_due, editor_changes, editor_states_due, failed_plugin_status};
+use app::{automation_step_due, failed_plugin_status};
 pub use services::Services;
 pub use state::{DragSource, MainWindow};
 
@@ -365,7 +365,7 @@ pub struct SoundApp {
     /// When the last settled UI pass (a rendered frame) ran. Frame statistics describe rendered
     /// frames, not layout passes or hidden logic ticks.
     last_rendered_tick: Option<web_time::Instant>,
-    /// An insert just picked from its menu, opened once the audio engine has its instance.
+    /// An insert just picked from its menu, opened on the next logic pass (`SoundApp::open_inserted`).
     pub(crate) pending_open: Option<(TrackId, usize)>,
     last_rev: u64,
     fonts_ready: bool,
@@ -389,14 +389,6 @@ pub struct SoundApp {
     touched_sends: std::collections::HashSet<(TrackId, usize)>,
     /// The pass's last point; `i64::MIN` after a stop or a jump, so the next point erases nothing it skipped.
     last_write_at: Samples,
-    /// Plugins changed in their editors whose state the session hasn't taken yet (see `editor_states_due`).
-    editor_states: Vec<(TrackId, usize)>,
-    /// One editor poll per host raw-input iteration, including a hidden logic-only iteration.
-    /// A discarded layout pass must not mistake its already-drained queue for a gesture end.
-    editor_poll_due: bool,
-    /// Tests supply drained editor reports at the native polling boundary without an audio device.
-    #[cfg(test)]
-    editor_poll_fixture: Option<EditorPollFixture>,
     pub frame_ms: f32,
     last_frame: Option<f64>,
     last_meter_poll: f64,
@@ -412,9 +404,6 @@ pub struct SoundApp {
     #[cfg(test)]
     synthetic_applied_batches: u32,
 }
-
-#[cfg(test)]
-type EditorPollFixture = Box<dyn FnMut(&mut Vec<(TrackId, usize)>) -> (Vec<localsound_playback::EditorEdit>, localsound_playback::PluginStates)>;
 
 #[cfg(test)]
 mod tests;

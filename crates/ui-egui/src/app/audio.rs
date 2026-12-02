@@ -8,8 +8,8 @@ impl SoundApp {
     }
 
     /// Reopens the audio devices with `cfg` (Setup › Playback Engine › Apply), keeping the
-    /// transport position, and keeps it as `ui.audio`. Plugin instances and their editors are
-    /// recreated with the new player. Refused while recording, which would lose the take; `ui.audio`
+    /// transport position, and keeps it as `ui.audio`. Plugin instances are recreated with the new
+    /// player. Refused while recording, which would lose the take; `ui.audio`
     /// then stays the configuration of the open device.
     pub fn apply_audio_config(&mut self, cfg: localsound_playback::AudioConfig) -> Result<(), String> {
         if self.engine.transport.recording {
@@ -19,9 +19,6 @@ impl SoundApp {
         let at = self.position();
         if let Some(p) = &self.player {
             p.stop();
-            // The old player's plugin instances go away with it; their editor windows must be
-            // closed here, on the main thread, or they would stay on screen orphaned.
-            p.close_editors();
         }
         // The input reopens on the next record or monitor with the new choice.
         self.recorder = None;
@@ -114,10 +111,6 @@ impl SoundApp {
     pub fn reconnect_audio(&mut self) {
         if self.is_playing() || self.engine.transport.recording {
             self.stop_play();
-        }
-        if let Some(p) = &self.player {
-            // Its plugin editors go with it; closed here, on the main thread (see `apply_audio_config`).
-            p.close_editors();
         }
         self.recorder = None;
         self.recorder_failed = false;

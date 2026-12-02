@@ -17,7 +17,7 @@ mod plugins;
 #[cfg(test)]
 pub(crate) use playback::automation_step_due;
 #[cfg(test)]
-pub(crate) use plugins::{editor_changes, editor_states_due, failed_plugin_status};
+pub(crate) use plugins::failed_plugin_status;
 
 impl SoundApp {
     /// Whether fonts installed from the system are used besides the bundled ones (on by default).
@@ -107,10 +107,6 @@ impl SoundApp {
             touched: std::collections::HashSet::new(),
             touched_sends: std::collections::HashSet::new(),
             last_write_at: i64::MIN,
-            editor_states: Vec::new(),
-            editor_poll_due: true,
-            #[cfg(test)]
-            editor_poll_fixture: None,
             frame_ms: 0.0,
             last_frame: None,
             last_meter_poll: f64::NEG_INFINITY,
@@ -133,8 +129,6 @@ impl SoundApp {
     /// eframe calls this once per layout pass and also on logic-only ticks while hidden. Consumed
     /// queues are one-shot, autosave is revision/instant based, and the monotonic clock decides
     /// timed work. Bounce and import polling run only on pass zero, including hidden logic ticks.
-    /// Each host iteration starts with `raw_input_hook`; its editor-poll admission prevents an
-    /// empty queue on a discarded pass from ending a still-active plugin gesture.
     pub fn logic(&mut self, ctx: &egui::Context) {
         // Fonts set now take effect next frame, so draw only from the frame after.
         if !self.fonts_ready {
@@ -170,7 +164,9 @@ impl SoundApp {
         crate::control::expire_gestures(self);
         crate::control::drain(self, ctx);
         self.note_recent_session();
-        self.apply_editor_edits();
+        if let Some(p) = &self.player {
+            p.idle();
+        }
         // A multi-pass frame runs this logic once per pass; bounce slices and background-import
         // polling are per host frame.
         if ctx.current_pass_index() == 0 {
@@ -207,11 +203,10 @@ impl SoundApp {
         {
             self.ensure_input();
         }
-        // Autosave and the macOS menu bar only run on frames, and plugin editors are native windows egui never hears from.
+        // Autosave and the macOS menu bar only run on frames.
         // egui 0.37 schedules the delay as given (it no longer subtracts the predicted frame time),
         // so ask for the real interval instead of adding that time back.
-        let editors = self.player.as_ref().is_some_and(Player::any_editor_open);
-        ctx.request_repaint_after_secs(if editors { 0.03 } else { 1.0 });
+        ctx.request_repaint_after_secs(1.0);
         crate::control::drain_screenshots(self, ctx);
         if crate::control::screenshots_need_paint(self) {
             // An admitted capture that has not reached a UI pass needs an explicit hidden paint;

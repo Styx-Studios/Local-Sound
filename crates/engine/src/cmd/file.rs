@@ -108,12 +108,17 @@ pub fn specs() -> Vec<CommandSpec> {
             if ids.is_empty() {
                 return Err(bad("file.export_clips", "no clips selected"));
             }
+            let mut rendered_on = Vec::new();
             for (t, c) in ids.iter().filter_map(|id| e.session().find_clip(*id)) {
                 let channels = e.session().track(t).map_or(1, |x| x.channels());
                 crate::io::refuse_longer(e.session(), "file.export_clips", &c.name, "export", c.length, crate::io::render_limit(channels))?;
+                // A video clip is silent: nothing on its track reaches the export.
+                if !matches!(c.content, localsound_model::ClipContent::Video { .. }) {
+                    rendered_on.push(t);
+                }
             }
             let n = crate::io::export_clips(e, &ids, &dir)?;
-            let unhosted = crate::io::note_unhosted(e, "file.export_clips");
+            let unhosted = crate::io::note_unhosted_on(e, "file.export_clips", &rendered_on);
             Ok(json!({"written": n, "dir": dir, "unhosted_plugins": unhosted}))
         }),
         cmd!(noundo "file.export_selected_tracks_as_session", "Selected Tracks as New Session...", ["File", "Export"], None, "{path, tracks?, replace?: false}", has_selection, |e, p| {

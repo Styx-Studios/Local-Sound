@@ -99,12 +99,24 @@ pub fn unhosted_plugins(e: &Engine) -> usize {
     localsound_mix::instance_specs(e.session()).len()
 }
 
+/// [`unhosted_plugins`] for the given tracks only: what a render of clips on those tracks leaves
+/// out. A plugin on another track does not reach them.
+pub fn unhosted_plugins_on(e: &Engine, tracks: &[localsound_model::TrackId]) -> usize {
+    localsound_mix::instance_specs(e.session()).into_iter().filter(|spec| tracks.contains(&spec.track)).count()
+}
+
 /// Records in the session messages that `what` (a command id) rendered while leaving the
 /// third-party plugins out, and returns how many. Call it once the render succeeded, so a failed
 /// command says nothing; put the count in the command's result too, for callers that do not read
 /// the messages.
 pub fn note_unhosted(e: &mut Engine, what: &str) -> usize {
-    let n = unhosted_plugins(e);
+    let all: Vec<localsound_model::TrackId> = e.session().tracks.iter().map(|t| t.id).collect();
+    note_unhosted_on(e, what, &all)
+}
+
+/// [`note_unhosted`] counting only the plugins on `tracks` (see [`unhosted_plugins_on`]).
+pub fn note_unhosted_on(e: &mut Engine, what: &str, tracks: &[localsound_model::TrackId]) -> usize {
+    let n = unhosted_plugins_on(e, tracks);
     if n > 0 {
         e.message(format!(
             "{what}: the render left out the session's {n} third-party plugin{} (CLAP, VST3 or Audio Units), which are not hosted here",

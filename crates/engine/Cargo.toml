@@ -1,6 +1,6 @@
 [package]
 name = "localsound-engine"
-description = "LocalSound command engine: commands, undo, editing operations, import/export, bounce, parity catalog"
+description = "Local Sound command engine: commands, undo, editing operations, import/export, bounce, parity catalog"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

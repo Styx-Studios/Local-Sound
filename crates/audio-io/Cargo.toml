@@ -1,6 +1,6 @@
 [package]
 name = "localsound-audio-io"
-description = "LocalSound audio file I/O: WAV/BWF/RF64, AIFF/AIFF-C native readers and writers, FLAC encoder, symphonia-backed decode of compressed formats, waveform peaks"
+description = "Local Sound audio file I/O: WAV/BWF/RF64, AIFF/AIFF-C native readers and writers, FLAC encoder, symphonia-backed decode of compressed formats, waveform peaks"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -1,6 +1,6 @@
 [package]
 name = "localsound-dsp"
-description = "LocalSound DSP: realtime plugins (EQ, dynamics, reverb, delay, modulation, instruments), meters, loudness, and offline AudioSuite-style processing"
+description = "Local Sound DSP: realtime plugins (EQ, dynamics, reverb, delay, modulation, instruments), meters, loudness, and offline processing"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

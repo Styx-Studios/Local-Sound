@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
-# Regenerate every app icon file from assets/app-icon/localsound.svg.
+# Regenerate every app icon file from assets/app-icon/localsound.svg (and localsound-small.svg
+# for the smallest sizes).
 #
 # Needs: resvg (brew install resvg / cargo install resvg). The outputs are committed, so building
 # and packaging never need these tools.
 #
 #   packaging/icons.sh
 #
-# The icon is a PLACEHOLDER (grey tile, question mark): a born app replaces the SVG and the
-# generated files, see assets/app-icon/README.md.
+# See assets/app-icon/README.md.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIR="$ROOT/assets/app-icon"
 SVG="$DIR/localsound.svg"
+# Sizes of 20 px and under come from a second master: at that size the six bars of the full glyph
+# merge into one blob, so the small one draws three fat bars and no rim.
+SVG_SMALL="$DIR/localsound-small.svg"
 ID="com.localsound.app"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -28,7 +31,8 @@ render "$SVG" 1024 "$DIR/localsound-1024.png"
 # Linux hicolor theme (also the runtime window icon on Windows and Linux: 256x256).
 for s in 16 24 32 48 64 128 256 512; do
   mkdir -p "$DIR/hicolor/${s}x${s}/apps"
-  render "$SVG" "$s" "$DIR/hicolor/${s}x${s}/apps/$ID.png"
+  src="$SVG"; [ "$s" -le 20 ] && src="$SVG_SMALL"
+  render "$src" "$s" "$DIR/hicolor/${s}x${s}/apps/$ID.png"
 done
 mkdir -p "$DIR/hicolor/scalable/apps"
 cp "$SVG" "$DIR/hicolor/scalable/apps/$ID.svg"
@@ -36,7 +40,8 @@ cp "$SVG" "$DIR/hicolor/scalable/apps/$ID.svg"
 # Windows .ico.
 ICO_PNGS=()
 for s in 16 20 24 32 40 48 64 128 256; do
-  render "$SVG" "$s" "$TMP/ico-$s.png"
+  src="$SVG"; [ "$s" -le 20 ] && src="$SVG_SMALL"
+  render "$src" "$s" "$TMP/ico-$s.png"
   ICO_PNGS+=("$TMP/ico-$s.png")
 done
 (cd "$ROOT" && cargo run -q -p xtask -- ico "$DIR/localsound.ico" "${ICO_PNGS[@]}")

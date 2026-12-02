@@ -133,7 +133,7 @@ pub struct Clip {
     /// Elastic / Vari-speed ratio (1.0 = none) — applied by rendered processing.
     #[serde(default = "one")]
     pub stretch: f64,
-    /// Reversed playback (AudioSuite Reverse renders into a new source; this is for previews).
+    /// Reversed playback (Process Reverse renders into a new source; this is for previews).
     #[serde(default)]
     pub group: Option<u64>,
     /// Marks the clips made by `clip.loop` (the origin and its copies share one id), so

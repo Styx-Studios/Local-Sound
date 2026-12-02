@@ -113,36 +113,36 @@ fn mix_view_aliases() -> &'static [(&'static str, &'static str)] {
     })
 }
 
-/// AudioSuite catalog entries → our processes (functional equivalents, our own plugins).
+/// Process catalog entries → our processes (functional equivalents, our own plugins).
 pub const AUDIOSUITE: &[(&str, &str)] = &[
-    ("AudioSuite > EQ > Channel Strip", "channel_strip"),
-    ("AudioSuite > EQ > EQ3 1-Band", "eq_1band"),
-    ("AudioSuite > EQ > EQ3 7-Band", "eq_7band"),
-    ("AudioSuite > Dynamics > BF-76", "compressor"),
-    ("AudioSuite > Dynamics > Channel Strip", "channel_strip"),
-    ("AudioSuite > Dynamics > Dyn3 Compressor/Limiter", "compressor"),
-    ("AudioSuite > Dynamics > Dyn3 De-Esser", "de_esser"),
-    ("AudioSuite > Dynamics > Dyn3 Expander/Gate", "expander_gate"),
-    ("AudioSuite > Dynamics > Maxim", "maximizer"),
-    ("AudioSuite > Pitch Shift > Pitch II", "pitch_shift"),
-    ("AudioSuite > Pitch Shift > Pitch Shift Legacy", "pitch_shift"),
-    ("AudioSuite > Pitch Shift > Time Shift", "time_stretch"),
-    ("AudioSuite > Pitch Shift > Vari-Fi", "speed_ramp"),
-    ("AudioSuite > Reverb > D-Verb", "room_reverb"),
-    ("AudioSuite > Delay > Mod Delay III", "mod_delay"),
-    ("AudioSuite > Modulation > Sci-Fi", "ring_mod"),
-    ("AudioSuite > Harmonic > Eleven Lite", "saturator"),
-    ("AudioSuite > Harmonic > Lo-Fi", "lofi"),
-    ("AudioSuite > Harmonic > Recti-Fi", "rectifier"),
-    ("AudioSuite > Harmonic > SansAmp PSA-1", "saturator"),
-    ("AudioSuite > Other > DC Offset Removal", "dc_offset_removal"),
-    ("AudioSuite > Other > Duplicate", "duplicate"),
-    ("AudioSuite > Other > Gain", "gain"),
-    ("AudioSuite > Other > Invert", "invert"),
-    ("AudioSuite > Other > Normalize", "normalize"),
-    ("AudioSuite > Other > Reverse", "reverse"),
-    ("AudioSuite > Other > Signal Generator", "signal_generator"),
-    ("AudioSuite > Other > Time Compression Expansion", "time_stretch"),
+    ("Process > EQ > Channel Strip", "channel_strip"),
+    ("Process > EQ > EQ3 1-Band", "eq_1band"),
+    ("Process > EQ > EQ3 7-Band", "eq_7band"),
+    ("Process > Dynamics > BF-76", "compressor"),
+    ("Process > Dynamics > Channel Strip", "channel_strip"),
+    ("Process > Dynamics > Dyn3 Compressor/Limiter", "compressor"),
+    ("Process > Dynamics > Dyn3 De-Esser", "de_esser"),
+    ("Process > Dynamics > Dyn3 Expander/Gate", "expander_gate"),
+    ("Process > Dynamics > Maxim", "maximizer"),
+    ("Process > Pitch Shift > Pitch II", "pitch_shift"),
+    ("Process > Pitch Shift > Pitch Shift Legacy", "pitch_shift"),
+    ("Process > Pitch Shift > Time Shift", "time_stretch"),
+    ("Process > Pitch Shift > Vari-Fi", "speed_ramp"),
+    ("Process > Reverb > D-Verb", "room_reverb"),
+    ("Process > Delay > Mod Delay III", "mod_delay"),
+    ("Process > Modulation > Sci-Fi", "ring_mod"),
+    ("Process > Harmonic > Eleven Lite", "saturator"),
+    ("Process > Harmonic > Lo-Fi", "lofi"),
+    ("Process > Harmonic > Recti-Fi", "rectifier"),
+    ("Process > Harmonic > SansAmp PSA-1", "saturator"),
+    ("Process > Other > DC Offset Removal", "dc_offset_removal"),
+    ("Process > Other > Duplicate", "duplicate"),
+    ("Process > Other > Gain", "gain"),
+    ("Process > Other > Invert", "invert"),
+    ("Process > Other > Normalize", "normalize"),
+    ("Process > Other > Reverse", "reverse"),
+    ("Process > Other > Signal Generator", "signal_generator"),
+    ("Process > Other > Time Compression Expansion", "time_stretch"),
 ];
 
 /// Commands that open a dialog when invoked from a menu (programmatic calls never do).
@@ -263,7 +263,7 @@ pub fn menu_bar(app: &mut SoundApp, ui: &mut egui::Ui) {
                                 instrument_menu(app, ui);
                             }
                         }
-                        if root.label == "AudioSuite" {
+                        if root.label == "Process" {
                             ui.separator();
                             ui.label(egui::RichText::new("Processes selected clips offline").small().color(t.text_dim));
                         }
@@ -794,7 +794,7 @@ mod tests {
     #[test]
     fn audiosuite_sci_fi_opens_the_ring_modulator() {
         let mut app = SoundApp::new(localsound_engine::Engine::default(), None, Services::default());
-        invoke_menu(&mut app, "audiosuite.process", "AudioSuite > Modulation > Sci-Fi");
+        invoke_menu(&mut app, "audiosuite.process", "Process > Modulation > Sci-Fi");
         assert_eq!(app.ui.audiosuite.as_deref(), Some("ring_mod"));
         let info = localsound_dsp::plugin_info("ring_mod").unwrap();
         assert!(info.audiosuite && info.category == localsound_dsp::Category::Modulation);

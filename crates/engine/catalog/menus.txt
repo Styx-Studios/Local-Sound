@@ -370,34 +370,34 @@ Event > Identify Beat...
 Event > Renumber Bars...
 Event > All MIDI Notes Off
 Event > Retrospective Record
-AudioSuite > EQ > Channel Strip
-AudioSuite > EQ > EQ3 1-Band
-AudioSuite > EQ > EQ3 7-Band
-AudioSuite > Dynamics > BF-76
-AudioSuite > Dynamics > Channel Strip
-AudioSuite > Dynamics > Dyn3 Compressor/Limiter
-AudioSuite > Dynamics > Dyn3 De-Esser
-AudioSuite > Dynamics > Dyn3 Expander/Gate
-AudioSuite > Dynamics > Maxim
-AudioSuite > Pitch Shift > Pitch II
-AudioSuite > Pitch Shift > Pitch Shift Legacy
-AudioSuite > Pitch Shift > Time Shift
-AudioSuite > Pitch Shift > Vari-Fi
-AudioSuite > Reverb > D-Verb
-AudioSuite > Delay > Mod Delay III
-AudioSuite > Modulation > Sci-Fi
-AudioSuite > Harmonic > Eleven Lite
-AudioSuite > Harmonic > Lo-Fi
-AudioSuite > Harmonic > Recti-Fi
-AudioSuite > Harmonic > SansAmp PSA-1
-AudioSuite > Other > DC Offset Removal
-AudioSuite > Other > Duplicate
-AudioSuite > Other > Gain
-AudioSuite > Other > Invert
-AudioSuite > Other > Normalize
-AudioSuite > Other > Reverse
-AudioSuite > Other > Signal Generator
-AudioSuite > Other > Time Compression Expansion
+Process > EQ > Channel Strip
+Process > EQ > EQ3 1-Band
+Process > EQ > EQ3 7-Band
+Process > Dynamics > BF-76
+Process > Dynamics > Channel Strip
+Process > Dynamics > Dyn3 Compressor/Limiter
+Process > Dynamics > Dyn3 De-Esser
+Process > Dynamics > Dyn3 Expander/Gate
+Process > Dynamics > Maxim
+Process > Pitch Shift > Pitch II
+Process > Pitch Shift > Pitch Shift Legacy
+Process > Pitch Shift > Time Shift
+Process > Pitch Shift > Vari-Fi
+Process > Reverb > D-Verb
+Process > Delay > Mod Delay III
+Process > Modulation > Sci-Fi
+Process > Harmonic > Eleven Lite
+Process > Harmonic > Lo-Fi
+Process > Harmonic > Recti-Fi
+Process > Harmonic > SansAmp PSA-1
+Process > Other > DC Offset Removal
+Process > Other > Duplicate
+Process > Other > Gain
+Process > Other > Invert
+Process > Other > Normalize
+Process > Other > Reverse
+Process > Other > Signal Generator
+Process > Other > Time Compression Expansion
 Options > Destructive Record
 Options > Loop Record
 Options > QuickPunch

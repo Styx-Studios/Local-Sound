@@ -1,6 +1,6 @@
 [package]
 name = "localsound-time"
-description = "LocalSound timebases: samples, Bars|Beats, Min:Secs, Timecode, Feet+Frames, tempo and meter maps, grid"
+description = "Local Sound timebases: samples, Bars|Beats, Min:Secs, Timecode, Feet+Frames, tempo and meter maps, grid"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

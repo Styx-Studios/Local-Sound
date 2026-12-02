@@ -1,6 +1,6 @@
 [package]
 name = "localsound-midi"
-description = "LocalSound MIDI: note/controller sequences, Standard MIDI File import/export, MIDI editing operations, GM names"
+description = "Local Sound MIDI: note/controller sequences, Standard MIDI File import/export, MIDI editing operations, GM names"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

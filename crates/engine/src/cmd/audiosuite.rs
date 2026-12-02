@@ -1,4 +1,4 @@
-//! AudioSuite-style offline processing of selected clips.
+//! Process-style offline processing of selected clips.
 use super::{CommandSpec, bad, clip_ids_param, has_selection, range_param, str_param, tracks_param};
 use localsound_time::Range;
 
@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 pub fn specs() -> Vec<CommandSpec> {
     vec![cmd!(
         "audiosuite.process",
-        "AudioSuite Process",
+        "Process Process",
         [],
         None,
         "{process: <plugin id> | normalize | reverse | invert | gain | duplicate | time_stretch | pitch_shift | varispeed | speed_ramp | signal_generator, params?: {..}, clips?, tracks?, start?, end?} — signal_generator fills start..end (default: the selection) with a new clip on each audio track in `tracks` (default: the selected tracks); speed_ramp takes change (0 slow down, 1 speed up), selection (0 fit to, 1 extend) and fades (1 on, 0 off)",

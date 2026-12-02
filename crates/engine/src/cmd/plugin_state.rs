@@ -1,6 +1,6 @@
-//! Third-party plugin state in the session (`mix.insert_state`): the UI reads each live plugin's
-//! state right before saving and stores it on its insert (base64), from where the mixer restores
-//! it into new instances.
+//! Third-party plugin state in the session (`mix.insert_state`): the state is stored on its
+//! insert (base64), from where the mixer restores it into new instances. With no plugin host, no
+//! third-party plugin runs here; the command stays for the session format and for agents.
 use super::{CommandSpec, bad, has_tracks, track_param};
 use crate::{Engine, Result};
 

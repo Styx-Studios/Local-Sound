@@ -8,12 +8,12 @@
 
   Per-machine install into Program Files (or the folder chosen in the installer, or
   `INSTALLFOLDER=...` on the msiexec command line; upgrades keep it), a Start Menu shortcut and a
-  desktop shortcut.
+  desktop shortcut, and the "Open with" registration of `.localsound`.
 
-  *** TEMPLATE: THE IDS BELOW ARE PLACEHOLDERS. *** A born app GENERATES ITS OWN and never reuses
-  these: the UpgradeCode identifies the product across versions, so two apps sharing one would
-  upgrade over each other, and a Component GUID is tied to what it installs. `scripts/nascer-app.ps1`
-  generates fresh ones; `README.md` says how to do it by hand.
+  The ids below are this app's own, generated when it was started from the suite's template, and
+  are never shared with another app: the UpgradeCode identifies the product across versions, so
+  two apps sharing one would upgrade over each other, and a Component GUID is tied to what it
+  installs.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package

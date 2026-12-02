@@ -42,8 +42,9 @@ ported. The suite is desktop only, pure Rust.
 - The playhead line in the Edit window has little contrast on the dark theme.
 - The names "Shuffle, Spot, Slip, Grid" (edit modes) and "Memory Locations" come from the upstream
   project's vocabulary.
-- The editor machinery for native plugin windows (`Player::open_editor` and friends) is kept but
-  idle, since nothing can open such a window.
+- The editor machinery for native plugin windows was removed with the hosts; what is left of it is
+  the `PluginEditor` trait in the `dsp` crate, unused.
+- Clicking a third-party insert still opens an empty parameter window for it.
 - The updater's catalog entry for this app reaches the suite's shared source (`local-libs`) when
   the repository exists.
 

@@ -62,6 +62,9 @@ contents:
   - src: ${STAGE}/usr/bin/localsound
     dst: /usr/bin/localsound
     file_info: { mode: 0755 }
+  - src: ${STAGE}/usr/bin/localsound-cli
+    dst: /usr/bin/localsound-cli
+    file_info: { mode: 0755 }
   - src: ${STAGE}/usr/share/
     dst: /usr/share/
     type: tree

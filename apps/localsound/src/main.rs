@@ -66,7 +66,7 @@ fn window_button(ui: &mut egui::Ui, button: craft_window::Button) {
     if ui.small_button(label).clicked() {
         let command = match button {
             craft_window::Button::Minimize => egui::ViewportCommand::Minimized(true),
-            craft_window::Button::Maximize => egui::ViewportCommand::Maximized(true),
+            craft_window::Button::Maximize => egui::ViewportCommand::Maximized(!ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false))),
             craft_window::Button::Close => egui::ViewportCommand::Close,
         };
         ui.ctx().send_viewport_cmd(command);

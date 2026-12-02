@@ -20,8 +20,7 @@
 //!
 //! Realtime audio: a record takes a lock and writes to standard error and a file, which the audio
 //! callback must never do. Code that runs on the audio thread logs anyway (the cpal error callback,
-//! the synth's full event queue, a hosted plugin's failed `process`, a CLAP plugin calling the
-//! host's `log` from its audio thread, the panic hook). So the cpal callbacks mark their thread
+//! the synth's full event queue, a plugin's failed `process`, the panic hook). So the cpal callbacks mark their thread
 //! (`localsound_playback::mark_audio_thread`; the mix engine carries the mark into the worker
 //! threads that render strips for it), and a record from a marked thread is not written
 //! there: the first one is kept in a fixed buffer (`try_lock`, no allocation, never waits) and the
@@ -118,8 +117,13 @@ pub fn timestamp(t: SystemTime) -> String {
     let since = t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     // Pre-1970 is clamped to the epoch by `unwrap_or_default` above. `as_secs` is `u64`; a value
     // past `i64::MAX` seconds saturates rather than falling back to the epoch.
-    let secs = i64::try_from(since.as_secs()).unwrap_or(i64::MAX);
-    let (y, t) = utc_parts(secs, since.subsec_nanos());
+    timestamp_of(i64::try_from(since.as_secs()).unwrap_or(i64::MAX), since.subsec_nanos())
+}
+
+/// [`timestamp`] for Unix seconds (+ nanos), on every platform (`SystemTime` cannot hold the
+/// farthest instants on Windows, but this conversion can).
+fn timestamp_of(secs: i64, nanos: u32) -> String {
+    let (y, t) = utc_parts(secs, nanos);
     // The year is zero-padded by hand: a formatter would prefix years past 9999 with a sign.
     format!("{y:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z", t.month(), t.day(), t.hour(), t.minute(), t.second(), t.millisecond())
 }

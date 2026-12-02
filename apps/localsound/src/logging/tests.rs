@@ -36,7 +36,7 @@ fn the_default_filter_shows_localsound_info_and_other_crates_warnings() {
     assert_eq!(f.level_for("localsound"), LevelFilter::Info);
     assert_eq!(f.level_for("localsound::control_server"), LevelFilter::Info);
     assert_eq!(f.level_for("localsound_playback"), LevelFilter::Info);
-    assert_eq!(f.level_for("localsound_clap_host::ffi"), LevelFilter::Info);
+    assert_eq!(f.level_for("localsound_dsp::ffi"), LevelFilter::Info);
     assert_eq!(f.level_for("wgpu_core::device"), LevelFilter::Warn);
     assert_eq!(f.level_for("cpal"), LevelFilter::Warn);
     assert_eq!(f.max(), LevelFilter::Info);
@@ -124,6 +124,18 @@ fn timestamps_are_utc_with_milliseconds() {
     if let Some(far) = UNIX_EPOCH.checked_add(Duration::from_secs(10_000_000_000_000)) {
         assert_eq!(timestamp(far), "318857-05-20T17:46:40.000Z");
     }
+}
+
+/// The conversion itself, on every platform: `SystemTime` cannot hold these instants on Windows,
+/// but a log timestamp must still be right if the clock ever says so.
+#[test]
+fn far_instants_convert_on_every_platform() {
+    use super::timestamp_of;
+    // `i64::MAX` seconds: year 292277026596, never a reset to the epoch and no `+` before the year.
+    assert_eq!(timestamp_of(i64::MAX, 0), "292277026596-12-04T15:30:07.000Z");
+    assert_eq!(timestamp_of(10_000_000_000_000, 0), "318857-05-20T17:46:40.000Z");
+    // Nanoseconds round down to milliseconds, wherever they fall.
+    assert_eq!(timestamp_of(1_709_251_200, 999_999_999), "2024-03-01T00:00:00.999Z");
 }
 
 #[test]
@@ -340,7 +352,7 @@ fn the_first_audio_thread_record_is_written_later_with_a_count_of_the_rest() {
             record(&logger, log::Level::Warn, "localsound_playback", "audio stream error: still unplugged");
         }
         // Filtered out: neither kept nor counted.
-        record(&logger, log::Level::Debug, "localsound_clap_host::plugin", "process failed");
+        record(&logger, log::Level::Debug, "localsound_dsp::plugin", "process failed");
     });
     assert_eq!(read(&path), "");
     logger.report_audio_thread();
@@ -353,12 +365,12 @@ fn the_first_audio_thread_record_is_written_later_with_a_count_of_the_rest() {
     logger.report_audio_thread();
     assert_eq!(read(&path), text);
     // The next record from any other thread reports what the audio thread kept since, first.
-    on_audio_thread(|| record(&logger, log::Level::Error, "localsound_clap_host::ffi", "clap plugin: out of voices"));
+    on_audio_thread(|| record(&logger, log::Level::Error, "localsound_dsp::ffi", "clap plugin: out of voices"));
     record(&logger, log::Level::Info, "localsound", "UI thread");
     let text = read(&path);
     let tail: Vec<&str> = text.lines().skip(2).collect();
     assert_eq!(tail.len(), 2, "{text}");
-    assert!(tail.first().is_some_and(|l| l.contains(" ERROR [audio] localsound_clap_host::ffi: clap plugin: out of voices")), "{text}");
+    assert!(tail.first().is_some_and(|l| l.contains(" ERROR [audio] localsound_dsp::ffi: clap plugin: out of voices")), "{text}");
     assert!(tail.get(1).is_some_and(|l| l.ends_with("localsound: UI thread")), "{text}");
     let _ = std::fs::remove_dir_all(&dir);
 }

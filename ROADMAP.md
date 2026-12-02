@@ -66,8 +66,7 @@ binary.
 - The editor machinery for native plugin windows was removed with the hosts; what is left of it is
   the `PluginEditor` trait in the `dsp` crate, unused.
 - Clicking a third-party insert still opens an empty parameter window for it.
-- The updater's catalog entry for this app reaches the suite's shared source (`local-libs`) when
-  the repository exists.
+- The other Local apps do not list this one in their updater's catalog until its repository exists.
 
 ## What the upstream revision has
 

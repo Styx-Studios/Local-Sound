@@ -94,11 +94,9 @@ updater does.
 | `libs/rustls-rustcrypto` | the suite's fork | — | the updater pins it |
 | `assets/craft-fonts` | mirror of `local-libs` | tree checked by `check-mirror` | build input (`CRAFT_FONTS_DIR`); `sync.ps1 -Asset craft-fonts` |
 
-Until this app's repository exists, the mirror of `crates/update` here holds one change that the
-source does not have yet: the `LOCALSOUND` entry in `suite.rs` (and `SUITE`, 27 → 28) and its
-128 px icon. It is kept as a patch next to the source and goes into the source when the repository
-is created. Until then `scripts/check-mirror.sh` reports that crate as "no version of the source",
-which is expected.
+The mirror of `crates/update` holds the source as it is on the `local-libs` `main` (`d17ac95`), which includes this
+app's `LOCALSOUND` entry in `suite.rs` (and `SUITE`, 27 → 28) with its 128 px icon. Only this app mirrors that entry until
+the repository exists; the other apps receive it afterwards.
 
 Rule of this repository: nothing is read from an upstream checkout in build, test or release.
 Mentions of `storytold/*` in code, comments, docs and attributions are historical reference and

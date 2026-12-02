@@ -24,7 +24,7 @@
       Scope="perMachine"
       Compressed="yes"
       Language="1033">
-    <SummaryInformation Description="Local Sound - desktop template of the Local suite" Manufacturer="Local Sound contributors" />
+    <SummaryInformation Description="Local Sound - multitrack audio workstation" Manufacturer="Local Sound contributors" />
     <!-- Same-version upgrades let successive pre-releases of one X.Y.Z replace each other
          (MSI versions are numeric, so 1.2.3-rc.1 and 1.2.3-rc.2 are both 1.2.3). -->
     <MajorUpgrade AllowSameVersionUpgrades="yes"
@@ -179,22 +179,40 @@
       <Component Id="LocalAppApp" Guid="5D7D2A3C-5A66-47E9-85C0-EA5B69A29F50">
         <File Id="LocalAppExe" Source="$(var.BinDir)\localsound.exe" KeyPath="yes">
           <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Local Sound"
-              Description="Local Sound - desktop template of the Local suite" WorkingDirectory="INSTALLFOLDER" Advertise="yes"
+              Description="Local Sound - multitrack audio workstation" WorkingDirectory="INSTALLFOLDER" Advertise="yes"
               Icon="LocalAppIcon.ico" IconIndex="0" />
         </File>
+        <!-- The command-line tool (headless edits, bounce, MCP server), shipped with the app. -->
+        <File Id="LocalCliExe" Source="$(var.BinDir)\localsound-cli.exe" />
 
         <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\localsound.exe" Value="[#LocalAppExe]" Type="string" />
         <RegistryValue Root="HKLM" Key="Software\Local Sound" Name="InstallFolder" Value="[INSTALLFOLDER]" Type="string" />
         <!-- Suite convention (craft-update's `install_dir`): `InstallDir` under the app's own key. -->
         <RegistryValue Root="HKLM" Key="Software\Local Sound" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\Anon5T4R\LocalApp" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
+        <RegistryValue Root="HKLM" Key="Software\Anon5T4R\LocalSound" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
+
+        <!-- "Open with" and Settings > Default apps, through the Default Programs registration (ProgId,
+             OpenWithProgids, Capabilities, RegisteredApplications). Only .localsound, the app's own session
+             format; the app opens the path it receives at start-up. Never takes over an extension: the
+             default value is left alone and the user chooses. -->
+        <ProgId Id="LocalSound.Session" Description="Local Sound session" Icon="LocalAppExe" IconIndex="0" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\LocalSound.Session\shell\open\command" Value="&quot;[#LocalAppExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.localsound\OpenWithProgids" Name="LocalSound.Session" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\localsound.exe" Name="FriendlyAppName" Value="Local Sound" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\localsound.exe\shell\open\command" Value="&quot;[#LocalAppExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\localsound.exe\SupportedTypes" Name=".localsound" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\LocalSound\Capabilities" Name="ApplicationName" Value="Local Sound" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\LocalSound\Capabilities" Name="ApplicationDescription" Value="Multitrack audio workstation" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\LocalSound\Capabilities" Name="ApplicationIcon" Value="[#LocalAppExe],0" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\LocalSound\Capabilities\FileAssociations" Name=".localsound" Value="LocalSound.Session" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\RegisteredApplications" Name="Local Sound" Value="Software\LocalSound\Capabilities" Type="string" />
       </Component>
 
       <!-- Desktop shortcut, the suite's standard: a plain shortcut (not advertised, so it works
            from the desktop without fetching the MSI on first launch) with its own component and
            registry key path, so an uninstall removes it. -->
       <Component Id="LocalAppDesktopShortcut" Directory="DesktopFolder" Guid="D9FAB5B5-3A9A-4EBE-84A1-B495C5CB20A1">
-        <Shortcut Id="DesktopShortcut" Name="Local Sound" Description="Local Sound - desktop template of the Local suite"
+        <Shortcut Id="DesktopShortcut" Name="Local Sound" Description="Local Sound - multitrack audio workstation"
             Target="[#LocalAppExe]" WorkingDirectory="INSTALLFOLDER" Icon="LocalAppIcon.ico" IconIndex="0" />
         <RegistryValue Root="HKLM" Key="Software\Local Sound\Shortcuts" Name="Desktop" Type="integer" Value="1" KeyPath="yes" />
       </Component>

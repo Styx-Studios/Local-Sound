@@ -7,14 +7,15 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT OR Apache-2.0</project_license>
   <name>Local Sound</name>
-  <summary>Desktop template of the Local suite</summary>
+  <summary>Multitrack audio workstation</summary>
   <developer id="com.localsound">
     <name>Local Sound contributors</name>
   </developer>
   <description>
     <p>
-      Local Sound is the Local suite's desktop template: a Rust + egui window, an About window with
-      an update check, a translated interface, native file pickers and the craft-fonts faces.
+      Local Sound is a multitrack audio workstation: audio and MIDI tracks, a mixer, built-in
+      plugins, a score editor, and bounce to WAV, AIFF or FLAC. A port of SoundCraft, made in Rust
+      with egui. Its interface is English only for now.
     </p>
   </description>
   <launchable type="desktop-id">com.localsound.app.desktop</launchable>
@@ -23,11 +24,16 @@
   <url type="homepage">https://github.com/Styx-Studios/Local-Sound</url>
   <url type="bugtracker">https://github.com/Styx-Studios/Local-Sound/issues</url>
   <categories>
-    <category>Utility</category>
+    <category>AudioVideo</category>
+    <category>AudioVideoEditing</category>
   </categories>
   <keywords>
-    <keyword>template</keyword>
-    <keyword>local</keyword>
+    <keyword>audio</keyword>
+    <keyword>music</keyword>
+    <keyword>daw</keyword>
+    <keyword>recording</keyword>
+    <keyword>mixer</keyword>
+    <keyword>midi</keyword>
   </keywords>
   <requires>
     <display_length compare="ge">720</display_length>
@@ -38,6 +44,7 @@
   </supports>
   <provides>
     <binary>localsound</binary>
+    <mediatype>application/x-localsound</mediatype>
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>

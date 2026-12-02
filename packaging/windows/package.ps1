@@ -89,7 +89,7 @@ if (-not $SkipBuild) {
   [Environment]::SetEnvironmentVariable($flagVar, '-C target-feature=+crt-static')
   # Fail the build (rather than warn) if the icon/VERSIONINFO can't be embedded.
   $env:LOCALSOUND_REQUIRE_WINRES = '1'
-  Invoke-Native "cargo build ($Target)" { cargo build --release --locked -p localsound --target $Target }
+  Invoke-Native "cargo build ($Target)" { cargo build --release --locked -p localsound -p localsound-cli --target $Target }
 }
 
 $Bin = Join-Path $TargetDir "$Target\release"
@@ -112,6 +112,8 @@ $Stage = Join-Path $TargetDir "windows-package\$Arch"
 Remove-Item -Recurse -Force $Stage -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $Stage | Out-Null
 Copy-Item (Join-Path $Bin 'localsound.exe') $Stage
+# The command-line tool ships with the app (headless edits, bounce, MCP server).
+Copy-Item (Join-Path $Bin 'localsound-cli.exe') $Stage
 # The bundled egui fonts' notices are required even without optional craft-fonts.
 Copy-Item -LiteralPath (Join-Path $Root 'NOTICE') -Destination $Stage
 # Include the embedded fonts' unmodified OFL texts in both installer and portable releases.

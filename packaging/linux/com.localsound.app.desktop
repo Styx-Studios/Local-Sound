@@ -1,11 +1,13 @@
 [Desktop Entry]
 Type=Application
 Name=Local Sound
-GenericName=Desktop Application Template
-Comment=The Local suite's desktop template: window, About window with update check, translated interface
+GenericName=Audio Workstation
+Comment=Multitrack audio: tracks, mixer, built-in plugins, MIDI and score
 Exec=localsound %F
 Icon=com.localsound.app
 Terminal=false
-Categories=Utility;
-Keywords=template;local;app;
+Categories=AudioVideo;AudioVideoEditing;
+Keywords=sound;audio;music;daw;recording;mixer;midi;studio;editor;local;
+# The same list of extensions as the installer registers on Windows.
+MimeType=application/x-localsound;
 StartupWMClass=com.localsound.app

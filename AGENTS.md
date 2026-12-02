@@ -6,13 +6,13 @@ divergências estão em `UPSTREAM-SYNC.md`.
 
 ## Regras
 - **Dependências:** toda dep que entra/sai/atualiza exige `Cargo.lock` commitado +
-  linha no inventário do repo `Anon5T4R/local-deps` (regra completa em
+  linha no inventário do repo `Styx-Studios/local-deps` (regra completa em
   `local-deps/WORKFLOW.md`). PR sem isso não mergea.
 - **Sem fontes git:** nenhuma dependência pode apontar para `git+` (o CI valida; vale para
   `Cargo.lock` da raiz e o de `libs/craft-libs`). Tudo vem do crates.io (pinado pelo lock) ou de
   `libs/` (vendored).
 - **egui/winit/craft-libs do fork vendored**, nunca do crates.io; nunca `lab-ui`.
-- **craft-update tem fonte única** (`Anon5T4R/local-libs`): a cópia em `libs/craft-libs/crates/update`
+- **craft-update tem fonte única** (`Styx-Studios/local-libs`): a cópia em `libs/craft-libs/crates/update`
   é espelho — mudança se faz na fonte e replica com `scripts/sync.ps1 -Mode push`.
 - **Never-crash:** nada de `unwrap`/`expect`/`panic!`/`unreachable!`/`todo!` fora de testes (o clippy
   barra), `unsafe` proibido. Toda entrada (caminho, arquivo, argumento) é hostil até prova em
@@ -24,39 +24,55 @@ divergências estão em `UPSTREAM-SYNC.md`.
   está frio ou feito, mantém durante iteração ativa); fora dele, `cargo clean` ao terminar. Builds pesados são do CI.
 
 ## Estrutura
-- `apps/localsound` — o app: `main.rs` (args, ícone, janela), `app.rs` (barra de menus, About com
-  update, página), `i18n.rs`, `pickers.rs`, `fonts.rs`, `suite_entry.rs` (entrada do app no catálogo),
-  `build.rs` (ícone/VERSIONINFO, catálogos i18n, fontes)
+- `apps/localsound` — o app: `main.rs` (argumentos de launch, janela, título, a faixa de título
+  quando o desktop deixa a moldura para o app), `config.rs` (preferências `ui.json`), `env.rs`
+  (variáveis `LOCALSOUND_*`, pasta de configuração), `logging.rs` (log em arquivo, com rotação),
+  `control_server.rs` (canal JSON em `127.0.0.1`), `launch_args.rs`, `graphics.rs` (DirectX 12 no
+  Windows), `native_menu.rs` (menu do macOS), `fonts.rs` (craft-fonts), `build.rs` (ícone/VERSIONINFO
+  e fontes)
+- `apps/localsound-cli` — `localsound-cli`: edição headless, conversão, bounce, servidor MCP
+  (`mcp`), controle do app aberto (`--connect PORT`)
 - `crates/` — as crates do app (`localsound-<nome>`), em camadas conferidas pelo `cargo xtask layers`
   (nada de L0 a L5 depende de egui, eframe, winit ou rfd; a UI é a L6):
   L0 `time` (amostras, tempo, compassos, grade) e `midi`; L1 `audio-io` (formatos de áudio, picos de
   forma de onda) e `dsp` (plugins embutidos, FFT, medidores); L2 `model` (o documento da sessão);
   L3 `mix` (motor de mixagem); L4 `engine` (registro de comandos, undo, edição, import/export,
-  bounce) e `playback` (I/O de dispositivo de áudio); L5 `automation` (servidor MCP e canal de
-  controle); L6 `ui-egui` (a UI) e o app.
+  bounce), `score.rs` (partitura: MusicXML e SVG) e `playback` (I/O de dispositivo de áudio);
+  L5 `automation` (servidor MCP e canal de controle); L6 `ui-egui` (janelas Edit e Mix, painéis,
+  diálogos; `control.rs` é o protocolo do canal de controle).
   Comandos em `crates/engine/src/cmd/*` (id, rótulo, menu, atalho, doc dos parâmetros, `enabled`,
-  `run`), um módulo por área do menu com seu `specs()` em `cmd.rs`. Menus, atalhos, CLI, canal de
-  controle e MCP despacham os mesmos ids; os painéis agem por `engine.execute(id, params)`.
+  `run`), um módulo por área do menu com seu `specs()` em `cmd.rs`; comandos só da UI em
+  `crates/ui-egui/src/menus.rs` (`UI_COMMANDS`). Menus, atalhos, CLI, canal de controle e MCP
+  despacham os mesmos ids; os painéis agem por `engine.execute(id, params)`.
   A tabela de camadas vive em `xtask/src/layers.rs` (`TABLE`).
-- `libs/` — forks vendored: `craft-libs` (com `crates/update` espelhado do `local-libs`),
-  `egui` 6d518fc, `winit` a517b38, `winprint.rs`, `rustls-rustcrypto`
-- `assets/` — `app-icon/` (placeholder!), `craft-fonts/` vendored (build input `CRAFT_FONTS_DIR`),
-  `ATTRIBUTION.md`
-- `i18n/locales/` — catálogos TSV `context⇥fonte EN⇥tradução`, embutidos pelo `build.rs`
-- `packaging/` — Windows (WiX/MSI), Linux (AppImage/deb/rpm/tar), Arch (PKGBUILD), minisign
-- `scripts/` — `nascer-app.ps1` (renomeação paramétrica do molde)
+- `contributors/` — créditos do projeto de origem, embutidos no Sobre pelo `build.rs` da UI
+- `libs/` — forks vendored: `craft-libs` (com `crates/update` espelhado do `local-libs` e
+  `crates/ui/src/combo.rs` trazido do upstream; ver `UPSTREAM-SYNC.md`), `egui` 6d518fc, `winit`
+  a517b38, `winprint.rs`, `rustls-rustcrypto`
+- `assets/` — `app-icon/` (mestres `localsound.svg` e `localsound-small.svg`; gerar com
+  `packaging/icons.sh`), `craft-fonts/` vendored (build input `CRAFT_FONTS_DIR`), `ATTRIBUTION.md`
+- `i18n/locales/` — catálogos TSV da suíte, **vazios**: a interface é só inglês nesta versão (primeiro
+  item do `ROADMAP.md`)
+- `packaging/` — Windows (WiX/MSI com associação de `.localsound`), Linux (AppImage/deb/rpm/tar,
+  `mime.xml`), Arch (PKGBUILD), minisign. Os pacotes levam os dois binários.
+- `scripts/` — `smoke.ps1` (roda o app real pelo canal de controle: abre a demo, toca, salva,
+  reabre, tira print, sai; `-Exe <localsound.exe> -Out <pasta>`), `nascer-app.ps1` (do molde),
+  `check-mirror.sh`
 - `xtask/` — `ci`, `fmt`, `assets`, `layers`, `version`, `ico`
-- `scripts/check-mirror.sh` — confere as crates e os assets (`craft-fonts`) espelhados do `local-libs` contra a fonte (CI e `xtask ci`)
 
 ## Fora desta versão (ROADMAP)
 
+- **Interface traduzida:** inglês só; os catálogos em `i18n/` estão vazios até o texto da UI passar
+  por eles.
 - **Plugins de terceiros (CLAP, VST3, Audio Units):** as crates de host não foram portadas (FFI com
   código de terceiros). Uma sessão continua guardando esses inserts e instrumentos pelo id
   (`clap:`, `vst3:`, `au:`; `localsound_mix::instances::THIRD_PARTY_PREFIXES`), mas nenhum deles
-  resolve para plugin: ficam fora do caminho do sinal e os comandos do mixer recusam o id.
-- **Faixa de vídeo:** sem importar filme nem decodificar imagem (`craft-media`/`craft-video` fora).
-  O modelo mantém `Session::videos` para o formato continuar compatível.
+  resolve para plugin: ficam fora do caminho do sinal, os comandos do mixer recusam o id e o bounce
+  avisa (`unhosted_plugins`).
+- **Faixa de vídeo:** sem importar filme nem decodificar imagem. O modelo mantém `Session::videos`
+  e os comandos `video.*` que só movem clipes; a faixa mostra nome e duração.
 - **Web (wasm32) e ASIO** (baixa o SDK da Steinberg): fora.
+- **Formato:** id de formato lido do app de origem e nosso, gravado o nosso (`UPSTREAM-SYNC.md`).
 
 ## Build
 ```

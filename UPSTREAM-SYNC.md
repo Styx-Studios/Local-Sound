@@ -1,34 +1,111 @@
-# UPSTREAM-SYNC — Local Sound (template)
+# UPSTREAM-SYNC — Local Sound
 
-O que neste repo vem de fora, em que revisão, e o que fazer quando o upstream mudar.
+What in this repository comes from elsewhere, at which revision, and how it differs from there.
 
-## De onde saiu este template
+## The app's upstream
 
-A árvore nasceu do **local-photo v0.1.2** (`main` em `5d28483`), com o domínio removido: saíram os
-crates de foto/RAW/HEIF, o CLI/MCP, o app wasm, os assets de câmera, o empacotamento macOS/FreeBSD/web
-e os docs de foto; ficaram o esqueleto (app egui mínimo, workspace, CI, packaging Windows/Linux/Arch,
-xtask, minisign, i18n, fontes). O ícone é um placeholder cinza com "?".
+**Source:** [storytold/soundcraft](https://github.com/storytold/soundcraft), tag **`v0.17.0`**,
+commit `b35dd0f9eb0c08a198c1306021bd138f3a22d87c` (2026-11-02).
 
-O template **não tem upstream próprio**: ele evolui com o padrão craft (`docs/planos/padrao-craft.md`
-no dev-notes). As origens abaixo são as dos forks que ele carrega.
+The engine, the mixer, the interface, the command-line tool and the desktop app's modules come from
+that revision. Of its 213 engine files, 169 are identical here after the renames below; the rest
+differ only in reordered `use` lines (the crate rename changes their sort order), in the
+manifests, and in the cuts listed here. The interface (141 files) and the command-line tool (22)
+were imported the same way.
 
-## Forks vendored (`libs/`)
+Bringing later upstream changes in is selective, by the suite's `sync-upstream` procedure: fixes
+for crashes, data loss, security, format compatibility and measurable performance. Layout, design,
+CI and renames stay out. Before deriving a fix of our own for a bug that looks like the upstream's,
+check their log after the base revision first.
 
-| Árvore | Origem | Revisão | Sync |
+### Renames (identity, not behaviour)
+
+| There | Here |
+|---|---|
+| `soundcraft`, `SoundCraft` | `localsound`, `Local Sound` |
+| crates `soundcraft-*` | `localsound-*` |
+| binaries `soundcraft`, `soundcraft-cli` | `localsound`, `localsound-cli` |
+| app id `ai.storyteller.soundcraft` | `com.localsound.app` |
+| session file `<name>.scraft`, bundle `<name>.scraftz` | `<name>.localsound`, `<name>.localsoundz` |
+| settings folder `SoundCraft`, portable `SoundCraftData` | `Local Sound`, `LocalSoundData` |
+| env vars `SOUNDCRAFT_*` | `LOCALSOUND_*` |
+| log file `soundcraft.log` | `localsound.log` |
+| menu "AudioSuite" | menu "Process" (the old name is another company's trademark; command ids `audiosuite.*` are unchanged) |
+| menu path `Window > Pro Tools Search` | `Window > Search` |
+
+### File format: what is compatible and what is not
+
+The session's content is the upstream's; only the file extension changed.
+
+| Format | Reading a file made there | Writing |
+|---|---|---|
+| Session `.scraft` | opens after renaming the file to `.localsound`: commands and pickers go by the extension, and a `.scraft` path is read as audio and refused | `.localsound` |
+| Bundle `.scraftz` | the library function `open_session_bytes` accepts it (the `<name>.scraft` session inside is recognized); no command opens a bundle by path, as in the upstream | `.localsoundz` is written by `session_bundle` only |
+| Clip group `.scgrp` | opens: both format ids are read (`soundcraft.clipgroup`, `localsound.clipgroup`) | `localsound.clipgroup` |
+| Track preset `.json` | opens: both format ids are read (`soundcraft-track-preset`, `localsound-track-preset`) | `localsound-track-preset` |
+| Autosave folder | not recognized: this app's recovery file is `session.localsound`, theirs `session.scraft` | `session.localsound` |
+
+Rule: read the upstream's format id and ours; write ours. Tests: `crates/engine/tests/it/upstream_and_third_party.rs`.
+
+Interfaces that changed and are **not** compatible: the MCP resource URIs (`localsound://session`,
+`localsound://commands`) and `serverInfo.name` (`localsound`). An agent written for the upstream
+must change those two strings.
+
+### Features cut on purpose
+
+| Feature | What changed here |
+|---|---|
+| Plugin hosts (`clap-host`, `vst3-host`, `au-host`) | Crates not ported. The session keeps third-party inserts by id; `localsound_mix::instances::THIRD_PARTY_PREFIXES` recognizes them and no plugin is created for them. Removed: commands `engine.clap_plugins`, `engine.vst3_plugins`, `engine::shutdown_plugin_hosts`, the plugin menus' CLAP/VST3/AU submenus and scan buttons, the native editor buttons. Added: `unhosted_plugins` in the result of `file.bounce_mix`, `file.bounce_stems` and `file.export_clips`, and a session message when one was left out. The editor machinery in `playback` is kept, idle. |
+| Video decode (`video` crate, `craft-media`, `craft-video`) | Crates not ported. Removed: `file.import_video`, `io::import_video_bytes`, the UI's video window, "Video Universe", video pool and thumbnails, the `window.video` and `window.video_universe` commands (Cmd+9 has no command now). Kept: `Session::videos`, `video.online`, `video.offset`, `video.list`; a video track shows name and duration. |
+| Web build (`apps/soundcraft-web`, wasm32) | Not ported; 22 + 49 `cfg(wasm32)` guards removed from the code; also removed, web-only: `save_session_bundle`, `Out::Memory`, `DeliverHook`, `set_deliver`, `silent_clock_with`'s web variant. Opening a bundle (`open_session_bytes`) stays. |
+| ASIO (`cpal/asio`) | Feature removed: it downloads Steinberg's ASIO SDK. |
+| AAF interchange | Not in the base revision (added upstream after `v0.17.0`); nothing to port. |
+
+### Tests removed with the cuts
+
+`crates/engine/tests/it/clap_e2e.rs`, the tests of `cmd/clap.rs` and `cmd/vst3.rs`, the import test
+of `cmd/video.rs`, `strip_position_is_the_timeline_position_for_clips_after_zero` and
+`strip_position_is_unchanged_for_clips_at_or_below_zero` (video window), and
+`track_preset_captures_live_plugin_state_before_serializing` (needed the CLAP host's test helpers).
+In `crates/automation/tests/it/automation_roots.rs` the `file.import_video` case left the list of
+reading commands; the property it alone showed (a missing file inside the read root is an ordinary
+error, not a refusal) is now shown with `file.import_midi`.
+
+### Dependencies
+
+The upstream pins `storytold/craft-libs` at `c5a1cbfb` (plus three other revisions for later
+crates). This suite has no git dependencies: the vendored `libs/craft-libs` is the suite's own
+tree (see below), which is older than the upstream's for `craft-ui`. One module was brought over
+from `c5a1cbfb` for that reason: **`crates/ui/src/combo.rs`** (`craft_ui::ComboBox`, the combo box
+whose menu follows its content's height, emilk/egui#5225) with its tests. The suite's app template
+does not have it yet.
+
+The upstream's `chrono` (unmaintained) is not used: the log timestamps use `jiff`, as the suite's
+updater does.
+
+## Vendored trees (`libs/`)
+
+| Tree | Origin | Revision | Sync |
 |---|---|---|---|
-| `libs/egui` | storytold/egui (fork do egui) | `6d518fc799681571963842f95b55a6b68431b15a` | skill `sync-upstream`; patches da suíte (bidi, scripting, viewport hooks) |
-| `libs/winit` | storytold/winit (fork do winit) | `a517b3846ee8457d84ee4975110bfda6797c44dc` | idem |
-| `libs/craft-libs` | storytold/craft-libs | base `1e6f1278` | idem, **exceto** `crates/update` (abaixo) |
-| `libs/craft-libs/crates/update` | **`Anon5T4R/local-libs`** | `HASHES.update` da fonte | **fora do sync-upstream**: fork permanente consciente. Mudança vai na fonte e replica com `scripts/sync.ps1 -Mode push`; a cópia aqui é espelho e nunca se edita in place |
-| `libs/winprint.rs` | alampy/winprint.rs (BSD-3) | `417ac3c` (+ `winprint-gdi` no rev antigo) | usado por `craft-libs/crates/print`; upstream vivo, patches genéricos vão por PR |
-| `libs/rustls-rustcrypto` | fork da suíte | — | o `craft-update` pina este fork (o upstream alpha puxa rustls-webpki 0.102 só por `alg_id`) |
-| `assets/craft-fonts` | espelho do **`Anon5T4R/local-libs`** (origem histórica: storytold/craft-fonts) | árvore conferida contra a fonte pelo `check-mirror` (sem rev própria) | build input (`CRAFT_FONTS_DIR`); mudança nas fontes vai no `local-libs` (fonte única) e replica com `sync.ps1 -Asset craft-fonts` |
+| `libs/egui` | storytold/egui (fork of egui) | `6d518fc799681571963842f95b55a6b68431b15a` | suite's `sync-upstream`; suite patches (bidi, scripting, viewport hooks) |
+| `libs/winit` | storytold/winit (fork of winit) | `a517b3846ee8457d84ee4975110bfda6797c44dc` | same |
+| `libs/craft-libs` | the suite's vendored tree (from `Styx-Studios/local-app-template` at `d8fa196`) | per crate | `sync-upstream`; **except** `crates/update` (next line) |
+| `libs/craft-libs/crates/update` | **`local-libs`** (the suite's single source) | `HASHES.update` of the source | out of `sync-upstream`: a permanent fork. Change it in the source and replicate with `scripts/sync.ps1 -Crate update -Mode push`; the copy here is a mirror |
+| `libs/rustls-rustcrypto` | the suite's fork | — | the updater pins it |
+| `assets/craft-fonts` | mirror of `local-libs` | tree checked by `check-mirror` | build input (`CRAFT_FONTS_DIR`); `sync.ps1 -Asset craft-fonts` |
 
-Regra do repo: nada é lido de `C:\Dev\storytold` em build, teste ou release. As menções a
-`storytold/*` em código, docs e atribuições são referência histórica e obrigação de licença.
+Until this app's repository exists, the mirror of `crates/update` here holds one change that the
+source does not have yet: the `LOCALSOUND` entry in `suite.rs` (and `SUITE`, 27 → 28) and its
+128 px icon. It is kept as a patch next to the source and goes into the source when the repository
+is created. Until then `scripts/check-mirror.sh` reports that crate as "no version of the source",
+which is expected.
 
-## Catálogo da suíte
+Rule of this repository: nothing is read from an upstream checkout in build, test or release.
+Mentions of `storytold/*` in code, comments, docs and attributions are historical reference and
+licence obligation.
 
-`craft_update::suite` (na crate espelhada) é a fonte única dos `App` de cada app. Enquanto este repo
-é o template, ele declara o próprio `App` em `apps/localsound/src/suite_entry.rs`; um app nascido
-adiciona a entrada no `local-libs` e passa a apontar para o catálogo (README.md, passo 6).
+## Credits and data kept from the upstream
+
+- `contributors/contributors.json` and `contributors/people.toml`: baked into the About window's
+  Contributors tab by `crates/ui-egui/build.rs`.
+- `crates/audio-io/tests/fixtures/`: tiny audio test files (`assets/ATTRIBUTION.md`).

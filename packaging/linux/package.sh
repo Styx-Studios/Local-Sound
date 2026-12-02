@@ -46,7 +46,8 @@ if [[ "$SKIP_BUILD" = 0 ]]; then
   # shellcheck source=../fonts.sh
   . "$ROOT/packaging/fonts.sh"
   prepare_fonts
-  (cd "$ROOT" && cargo build --release --locked -p localsound ${CROSS_TARGET:+--target "$CROSS_TARGET"})
+  # Both binaries ship: the app and its command-line tool (headless edits, bounce, MCP server).
+  (cd "$ROOT" && cargo build --release --locked -p localsound -p localsound-cli ${CROSS_TARGET:+--target "$CROSS_TARGET"})
 fi
 BIN="$CARGO_TARGET_DIR/${CROSS_TARGET:+$CROSS_TARGET/}release"
 WORK="$CARGO_TARGET_DIR/linux-package"
@@ -55,8 +56,11 @@ rm -rf "$WORK"
 
 # ---- stage an FHS tree (shared by every format) -------------------------------------------------
 install -Dm755 "$BIN/localsound" "$STAGE/usr/bin/localsound"
-"${CROSS_COMPILE:-}strip" "$STAGE/usr/bin/localsound" 2>/dev/null || true
+install -Dm755 "$BIN/localsound-cli" "$STAGE/usr/bin/localsound-cli"
+"${CROSS_COMPILE:-}strip" "$STAGE/usr/bin/localsound" "$STAGE/usr/bin/localsound-cli" 2>/dev/null || true
 install -Dm644 "$HERE/$APP_ID.desktop" "$STAGE/usr/share/applications/$APP_ID.desktop"
+# The app's own MIME type (.localsound), so file managers offer "Open with Local Sound".
+install -Dm644 "$HERE/$APP_ID.mime.xml" "$STAGE/usr/share/mime/packages/$APP_ID.xml"
 mkdir -p "$STAGE/usr/share/metainfo"
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@DATE@/$LOCALSOUND_BUILD_DATE/g" \
   "$HERE/$APP_ID.metainfo.xml.in" >"$STAGE/usr/share/metainfo/$APP_ID.metainfo.xml"

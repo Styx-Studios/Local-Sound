@@ -17,8 +17,8 @@ vendor: Local Sound contributors
 homepage: https://github.com/Styx-Studios/Local-Sound
 license: MIT OR Apache-2.0
 description: |-
-  Desktop template of the Local suite: Rust + egui window, About window with an
-  update check, translated interface, native file pickers and the craft-fonts faces.
+  Multitrack audio workstation: audio and MIDI tracks, a mixer, built-in plugins, a score editor,
+  and bounce to WAV, AIFF or FLAC. A port of SoundCraft, in Rust with egui.
 
 # The binary links only glibc and libgcc_s directly. Windowing (X11/Wayland, xkbcommon) and the
 # GPU (Vulkan, EGL/GL) are loaded at runtime, so they are dependencies/recommendations here rather
@@ -28,6 +28,7 @@ overrides:
     depends:
       - libc6 (>= 2.35)
       - libgcc-s1
+      - libasound2
       - libxkbcommon0
       - libvulkan1 | libegl1
     recommends:
@@ -45,6 +46,7 @@ overrides:
     depends:
       - libc.so.6()(64bit)
       - libgcc_s.so.1()(64bit)
+      - libasound.so.2()(64bit)
       - libxkbcommon.so.0()(64bit)
       - (libvulkan.so.1()(64bit) or libEGL.so.1()(64bit))
     recommends:

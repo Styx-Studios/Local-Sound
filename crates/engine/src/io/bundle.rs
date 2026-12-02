@@ -83,7 +83,7 @@ pub fn open_session_bytes(e: &mut Engine, name: &str, bytes: &[u8]) -> Result<Ve
         read_bundle(bytes, BUNDLE_LIMITS)?
     } else {
         (
-            String::from_utf8(bytes.to_vec()).map_err(|_| EngineError::Io(format!("{name}: not a LocalSound session")))?,
+            String::from_utf8(bytes.to_vec()).map_err(|_| EngineError::Io(format!("{name}: not a Local Sound session")))?,
             std::collections::HashMap::new(),
         )
     };

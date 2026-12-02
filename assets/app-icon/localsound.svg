@@ -1,14 +1,27 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  PLACEHOLDER icon of the template. It is deliberately not a brand: a neutral grey tile with a
-  question mark, so nobody mistakes a born app's icon for finished work. See README.md beside this
-  file and `packaging/icons.sh`.
+  Local Sound icon: a waveform on a lime tile.
 
-  Full-bleed 512 tile (rx = 100), the frame Windows and Linux use as is.
+  The tile is the suite's frame (full-bleed 512, corner radius 100), the frame Windows and Linux use
+  as is. Lime (hue about 95) is the slot the other Local apps leave free; the waveform is drawn as
+  seven bold bars with rounded ends so it still reads at 16 px. See README.md beside this file and
+  `packaging/icons.sh`.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="100" fill="#6B7280"/>
-  <path d="M 180 196 C 180 120, 332 120, 332 200 C 332 258, 260 268, 260 318"
-        fill="none" stroke="#FFFFFF" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="260" cy="376" r="26" fill="#FFFFFF"/>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2DB363"/>
+      <stop offset="1" stop-color="#219760"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="100" fill="url(#tile)"/>
+  <!-- The waveform: symmetric about the centre line (y = 256), rounded ends, 40 px wide bars. -->
+  <g fill="#FFFFFF">
+    <rect x="68"  y="206" width="40" height="100" rx="20"/>
+    <rect x="132" y="156" width="40" height="200" rx="20"/>
+    <rect x="196" y="106" width="40" height="300" rx="20"/>
+    <rect x="260" y="136" width="40" height="240" rx="20"/>
+    <rect x="324" y="176" width="40" height="160" rx="20"/>
+    <rect x="388" y="216" width="40" height="80"  rx="20"/>
+  </g>
 </svg>

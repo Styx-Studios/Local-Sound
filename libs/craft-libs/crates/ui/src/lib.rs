@@ -7,6 +7,8 @@
 
 pub mod buttons;
 pub mod capture;
+pub mod combo;
+pub use combo::ComboBox;
 pub mod docking;
 mod focus;
 pub mod icons;

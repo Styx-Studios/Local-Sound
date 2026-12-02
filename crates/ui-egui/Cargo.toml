@@ -1,0 +1,44 @@
+[package]
+name = "localsound-ui-egui"
+description = "Local Sound's egui user interface: Edit and Mix windows, transport, dialogs, control channel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+craft-ui.workspace = true
+localsound-time.workspace = true
+localsound-audio-io.workspace = true
+localsound-midi.workspace = true
+localsound-dsp.workspace = true
+localsound-model.workspace = true
+localsound-mix.workspace = true
+localsound-engine.workspace = true
+localsound-playback.workspace = true
+# 0.37 makes the bundled faces opt-in; the app's own font loader starts from
+# `FontDefinitions::default()`, and kittest never supplies fonts to this root.
+egui = { workspace = true, features = ["default_fonts", "monochrome_emoji_fonts"] }
+web-time.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+image.workspace = true
+craft-update.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Declared here, not in the workspace table: on Windows it is unused, and an unused workspace
+# dependency is a cargo warning.
+zbus = "5"
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }
+
+[build-dependencies]
+serde_json = { workspace = true }
+toml = "1"
+
+[lints]
+workspace = true

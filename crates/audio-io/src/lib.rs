@@ -1,4 +1,4 @@
-//! LocalSound audio file I/O.
+//! Local Sound audio file I/O.
 //!
 //! Bytes in, bytes out (no filesystem access):
 //!

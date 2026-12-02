@@ -42,6 +42,7 @@ impl Class {
 pub const TABLE: &[(&str, Class)] = &[
     // L6 apps and tooling
     ("localsound", Class::Exempt),
+    ("cli", Class::Exempt),
     ("xtask", Class::Exempt),
     // L0 timebases: samples, tempo and meter maps; Standard MIDI Files
     ("time", Class::Layer(0)),
@@ -58,6 +59,8 @@ pub const TABLE: &[(&str, Class)] = &[
     ("playback", Class::Layer(4)),
     // L5 agent control: MCP server, headless backend, control-channel client
     ("automation", Class::Layer(5)),
+    // L6 the egui user interface (the only app crate that may depend on egui, eframe, winit or rfd)
+    ("ui-egui", Class::Layer(6)),
 ];
 
 /// Explicit orderings *within* a layer (earlier may be used by later).

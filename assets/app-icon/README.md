@@ -1,7 +1,7 @@
 # App icon
 
-**This is a placeholder.** A grey tile with a question mark, so a app born from this template is
-never mistaken for a finished one. Replace it before the first release.
+A white waveform on a lime tile. Lime (hue about 95) is the slot the other Local apps' icons leave
+free; the bars are bold with rounded ends so the waveform still reads at 16 px.
 
 ## Files
 

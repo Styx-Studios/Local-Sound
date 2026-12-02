@@ -278,7 +278,7 @@ fn load_preset(e: &mut Engine, p: &Value) -> Result<Value> {
     let text = crate::io::read_text(&path)?;
     let v: Value = serde_json::from_str(&text).map_err(|err| EngineError::Io(format!("{path}: {err}")))?;
     if !v.get("format").and_then(Value::as_str).is_some_and(|f| READABLE_PRESET_FORMATS.contains(&f)) {
-        return Err(EngineError::Io(format!("{path}: not a LocalSound track preset")));
+        return Err(EngineError::Io(format!("{path}: not a Local Sound track preset")));
     }
     let mut mixer: localsound_model::Mixer =
         serde_json::from_value(v.get("mixer").cloned().unwrap_or(Value::Null)).map_err(|err| EngineError::Io(format!("{path}: {err}")))?;

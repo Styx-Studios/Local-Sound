@@ -13,17 +13,41 @@ default-run = "localsound"
 workspace = true
 
 [dependencies]
+localsound-engine.workspace = true
+localsound-audio-io.workspace = true
+localsound-ui-egui.workspace = true
+localsound-playback.workspace = true
+localsound-automation.workspace = true
+# The suite's shell pieces: who draws the window frame, the desktop's light/dark choice on Linux,
+# the update helper started with `--finish-update`.
 craft-desktop-theme = { workspace = true }
-craft-i18n = { workspace = true }
-craft-update = { workspace = true }
 craft-window = { workspace = true }
-# `clipboard` is a separate eframe feature in 0.37: without it egui-winit simulates an in-process
-# clipboard and cut/copy/paste, RequestPaste and the Wayland PRIMARY path are unavailable.
-eframe = { workspace = true, features = ["default_fonts", "clipboard", "wgpu", "glow", "accesskit", "wayland", "x11"] }
-egui = { workspace = true }
-log = { workspace = true }
-pollster = { workspace = true }
+craft-update = { workspace = true }
+# Native file dialogs (the open/save/folder pickers the UI's `Services` call).
 rfd = { workspace = true }
+# eframe 0.37: `clipboard` is a separate feature (without it the clipboard is simulated in-process);
+# `links` opens the About window's URLs.
+eframe = { workspace = true, features = ["default_fonts", "clipboard", "wgpu", "accesskit", "wayland", "x11", "links"] }
+egui = { workspace = true }
+clap.workspace = true
+serde_json.workspace = true
+log.workspace = true
+# Timestamps of log records (see `logging`).
+chrono.workspace = true
+
+# The window's event loop (the vendored fork): X11 only, to run through XWayland where winit has
+# no drag-and-drop on Wayland.
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))'.dependencies]
+winit = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Also the GNOME client-side decorations (no title bar: the DAW draws its own menu bar).
+winit = { workspace = true, features = ["wayland-csd-adwaita-notitle"] }
+
+# The system menu bar.
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { version = "0.21.2", default-features = false }
+objc2 = "0.6"
 
 [build-dependencies]
 # Icon + VERSIONINFO for localsound.exe; build.rs only uses it when targeting Windows.

@@ -1,104 +1,377 @@
-//! Local Sound - the Local suite's desktop template (Rust + egui, no account, no telemetry, no
-//! third-party servers).
+//! Local Sound desktop app, the Local suite's multitrack audio workstation (port of SoundCraft
+//! v0.17.0; see `UPSTREAM-SYNC.md`). No account, no telemetry, no third-party servers.
 //!
-//! Usage: `localsound [--version] [--help]`. A born app adds its own arguments here.
+//! Usage: `localsound [--demo] [--control <port>] [--no-audio] [session.localsound | audio files…]`; `localsound --help` lists the flags and `LOCALSOUND_CONTROL_PORT`.
 //!
-//! On Windows, release builds are GUI-subsystem programs: launching the app opens no console
-//! window. Their `--help` / `--version` output then has no console to go to; use a debug build or
-//! a terminal that captures the child's output.
+//! `--control <port>` (or `LOCALSOUND_CONTROL_PORT`) starts a localhost JSON-lines control server
+//! (`0` picks a free port and prints it): `{"id":1,"method":"ui.inspect","params":{}}` →
+//! `{"id":1,"ok":true,"result":…}`. See `localsound_ui_egui::control` for the methods.
+//!
+//! `log` records go to standard error and `<settings dir>/logs/localsound.log` (`RUST_LOG` sets the
+//! levels); see [`logging`].
 #![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
-#![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
-mod app;
+mod config;
+mod control_server;
+mod env;
 mod fonts;
-mod i18n;
-mod pickers;
-mod suite_entry;
+#[cfg(any(target_os = "windows", test))]
+mod graphics;
+mod launch_args;
+mod logging;
+#[cfg(target_os = "macos")]
+mod native_menu;
+mod switch;
 
-use app::LocalApp;
-use suite_entry::APP;
+use env::Env;
+use localsound_audio_io::FileFormat;
+use localsound_engine::Engine;
+use localsound_ui_egui::{Services, SoundApp, UiState, dialogs};
+use std::sync::Arc;
+
+struct App(
+    SoundApp,
+    Option<&'static logging::AppLogger>,
+    Env,
+    /// Who draws the window frame (the suite's `craft-window` probe): when the desktop leaves it to the app, `ui` draws the window buttons.
+    craft_window::Frame,
+    #[cfg(target_os = "macos")] Option<native_menu::NativeMenu>,
+);
+
+/// The window buttons, for the desktops that leave the frame to the app (GNOME on Wayland; see
+/// `craft-window`). The rest of the strip drags the window; the DAW's own menu bar follows below.
+fn title_strip(ui: &mut egui::Ui, layout: &craft_window::Layout) {
+    egui::Panel::top("title_bar").show(ui, |ui| {
+        craft_window::title_bar::empty_area(ui, ui.max_rect());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            for button in &layout.right {
+                window_button(ui, *button);
+            }
+            for button in &layout.left {
+                window_button(ui, *button);
+            }
+        });
+    });
+}
+
+/// One window button of the app-drawn title strip.
+fn window_button(ui: &mut egui::Ui, button: craft_window::Button) {
+    // Text labels: every face has these glyphs (a drawn glyph can be missing from the bundled fonts).
+    let label = match button {
+        craft_window::Button::Minimize => "-",
+        craft_window::Button::Maximize => "[]",
+        craft_window::Button::Close => "x",
+    };
+    if ui.small_button(label).clicked() {
+        let command = match button {
+            craft_window::Button::Minimize => egui::ViewportCommand::Minimized(true),
+            craft_window::Button::Maximize => egui::ViewportCommand::Maximized(true),
+            craft_window::Button::Close => egui::ViewportCommand::Close,
+        };
+        ui.ctx().send_viewport_cmd(command);
+    }
+}
+
+/// Sends the title only when it changes, remembered here as X11 and Wayland can't read it back.
+fn set_title(ctx: &egui::Context, title: String) {
+    let id = egui::Id::unique("window_title");
+    if ctx.data(|d| d.get_temp::<String>(id)).as_deref() != Some(title.as_str()) {
+        ctx.data_mut(|d| d.insert_temp(id, title.clone()));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
+    }
+}
+
+impl eframe::App for App {
+    /// Per-frame app logic: report audio-thread logs, run the shared app logic with the macOS menu driven around it,
+    /// then handle dropped paths, quit/close requests, window geometry, recent-list persistence and the window title.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // What the realtime audio thread logged is written here, off that thread.
+        if let Some(logger) = self.1 {
+            logger.report_audio_thread();
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(menu) = &mut self.3 {
+            menu.process(&mut self.0);
+        }
+        self.0.guarded(|app| app.logic(ctx));
+        #[cfg(target_os = "macos")]
+        if let Some(menu) = &mut self.3 {
+            menu.sync(&self.0);
+        }
+        // Files dropped on the window: audio on an instrument track or a Sampler window loads
+        // the sampler; otherwise sessions open and audio/MIDI import.
+        for f in self.0.take_dropped_files() {
+            if !f.path().as_os_str().is_empty() {
+                dialogs::open_path(&mut self.0, f.path());
+            }
+        }
+        if self.0.quit_requested {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        } else if ctx.input(|i| i.viewport().close_requested()) && dialogs::ask_to_save(&mut self.0, "app.quit", &serde_json::json!({})) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
+        localsound_ui_egui::fit_window_to_screen(ctx);
+        let (inner, maximized) = ctx.input(|i| (i.viewport().inner_rect, i.viewport().maximized.unwrap_or(false)));
+        self.0.ui.window_maximized = maximized;
+        if let Some(r) = inner.filter(|_| !maximized) {
+            self.0.ui.window_size = (r.size() * ctx.zoom_factor()).round().into();
+        }
+        self.0.ui.ui_scale = self.0.extra.ui_scale;
+        // Saved now rather than at exit: the recent list matters most after a crash.
+        if self.0.take_recent_changed() {
+            save_prefs(&self.2, &self.0.ui);
+        }
+        // With the system menu bar there is no egui bar showing the window and dirty state, so the
+        // title carries them; elsewhere the egui menu bar already does.
+        let title = if self.0.native_menu_bar {
+            format!(
+                "{}{} — Local Sound — {}",
+                self.0.engine.session().name,
+                if self.0.engine.is_dirty() { " *" } else { "" },
+                if self.0.ui.window == localsound_ui_egui::MainWindow::Edit { "Edit" } else { "Mix" }
+            )
+        } else {
+            format!("{} — Local Sound", self.0.engine.session().name)
+        };
+        set_title(ctx, title);
+    }
+    /// Forward raw input to the shared app hook so scripted gestures and host-key protection behave like the desktop
+    /// shell.
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        self.0.raw_input_hook(ctx, raw);
+    }
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // A close here goes through the same guard as any other close request (ask to save).
+        if let craft_window::Frame::App(layout) = &self.3 {
+            title_strip(ui, layout);
+        }
+        self.0.guarded(|app| app.ui(ui));
+    }
+    fn on_exit(&mut self) {
+        self.0.close_autosave();
+        save_prefs(&self.2, &self.0.ui);
+        if let Some(logger) = self.1 {
+            logger.report_audio_thread();
+        }
+        // The system Quit (⌘Q) ends the process from inside the event loop, so `run_native` never
+        // returns: release the player here.
+        self.0.player = None;
+    }
+}
+
+fn prefs_path(env: &Env) -> Option<std::path::PathBuf> {
+    env.config_dir.as_ref().map(|b| b.join("ui.json"))
+}
+
+/// Runs without preferences (`LOCALSOUND_NO_PREFS`, agents' test runs) neither read nor write them.
+fn load_prefs(env: &Env) -> Option<UiState> {
+    if !env.prefs_enabled() {
+        return None;
+    }
+    let path = prefs_path(env)?;
+    match config::load_ui(&path) {
+        Ok(state) => state,
+        Err(error) => {
+            log::warn!("{error}");
+            None
+        }
+    }
+}
+
+fn save_prefs(env: &Env, ui: &UiState) {
+    if !env.prefs_enabled() {
+        return;
+    }
+    if let Some(path) = prefs_path(env)
+        && let Err(error) = config::save_ui(&path, ui)
+    {
+        log::warn!("{error}");
+    }
+}
+
+fn services() -> Services {
+    Services {
+        pick_open: Some(Box::new(|purpose: &str, _exts: &[&str]| {
+            let d = rfd::FileDialog::new();
+            let d = match purpose {
+                "session.open" => d.add_filter("Local Sound Session", &["localsound"]),
+                "file.import_midi" => d.add_filter("MIDI", &["mid", "midi", "smf"]),
+                _ => d.add_filter("Audio", &FileFormat::readable_extensions()),
+            };
+            d.pick_file()
+        })),
+        pick_save: Some(Box::new(|purpose: &str, path: &std::path::Path| {
+            let mut d = match purpose {
+                "file.bounce_mix" => rfd::FileDialog::new().add_filter("Audio", &FileFormat::writable_extensions()),
+                _ => rfd::FileDialog::new().add_filter("Local Sound Session", &["localsound"]),
+            };
+            if let Some(dir) = path.parent().filter(|dir| dir.is_dir()) {
+                d = d.set_directory(dir);
+            }
+            if let Some(n) = path.file_name().and_then(std::ffi::OsStr::to_str) {
+                d = d.set_file_name(n);
+            }
+            d.save_file()
+        })),
+        pick_folder: Some(Box::new(|start: &std::path::Path| rfd::FileDialog::new().set_directory(start).pick_folder())),
+    }
+}
 
 /// Reverse-DNS app id: the Wayland app id, the `.desktop` file and the hicolor icon name. It must
 /// match `packaging/linux/com.localsound.app.desktop` and the MSI's icon/registry names.
 const APP_ID: &str = "com.localsound.app";
 
-/// The window, taskbar and Dock icon, committed by `packaging/icons.sh`. The 256 px hicolor entry
-/// is the runtime icon; the ICO built from the same SVG is the executable's (see `build.rs`).
-fn app_icon() -> egui::IconData {
+/// The window, Dock, taskbar and Alt-Tab icon, committed by `packaging/icons.sh` from the master
+/// SVG in `assets/app-icon/`.
+fn app_icon() -> Option<egui::IconData> {
     let png: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/com.localsound.app.png");
-    eframe::icon_data::from_png_bytes(png).unwrap_or_default()
+    eframe::icon_data::from_png_bytes(png).map_err(|e| log::warn!("app icon: {e}")).ok()
 }
 
-const HELP: &str = "\
-localsound - desktop template of the Local suite
-
-USAGE: localsound [OPTIONS]
-
-OPTIONS:
-  -h, --help       print this help and exit
-      --version    print the version and exit
-
-The interface language follows the system's; the About window (Help menu) lets you pick another
-one and checks for updates. Updates install from the GitHub releases of Styx-Studios/Local-Sound.
-";
-
 fn main() -> eframe::Result {
-    // Windows: the update helper is a copy of this program started with `--finish-update`. Nothing
-    // else runs in that mode, and nothing at all happens off Windows.
-    if let Some(result) = craft_update::self_update::finish(&APP, &std::env::args_os().skip(1).collect::<Vec<_>>()) {
+    // Windows: the update helper is a copy of this program started with `--finish-update`.
+    #[cfg(windows)]
+    if let Some(result) = craft_update::self_update::finish(&localsound_ui_egui::UPDATE_APP, &std::env::args_os().skip(1).collect::<Vec<_>>()) {
         std::process::exit(i32::from(result.is_err()));
     }
-    // Nothing but these flags is accepted: a born app grows its own arguments here (a library
-    // directory, files to import, .) and rejects what it does not know.
-    let mut unknown = Vec::new();
-    for arg in std::env::args().skip(1) {
-        match arg.as_str() {
-            "--version" => {
-                println!("{} {}", APP.id, env!("CARGO_PKG_VERSION"));
-                return Ok(());
+    // First, so every start-up record (and the engine's panic hook, installed with the first
+    // Engine) is captured; see `logging`.
+    let logger = logging::install(env::rust_log().as_deref());
+    // Help, version and usage errors print and exit here, before a window or a log file exists.
+    let launch = launch_args::parse(launch_args::command(), std::env::args_os().skip(1)).unwrap_or_else(|e| e.exit());
+    // After the arguments and the logger: reading resolves the settings folder, which creates it,
+    // and a malformed switch is logged.
+    let env = Env::read();
+    let (demo, no_audio, control_port) = (launch.demo, launch.no_audio, launch.control_port);
+    let files = launch.files;
+    log::info!("Local Sound {}", localsound_automation::args::long_version());
+    // The log file lives in the settings directory; opened after the arguments, so `--version`
+    // leaves no file behind. Records logged until now are written to it first. Runs without
+    // preferences (agents' test runs) log to standard error only, so they don't rotate away the
+    // user's own logs.
+    if let Some(logger) = logger {
+        match env.config_dir.as_deref() {
+            _ if !env.prefs_enabled() => logger.no_file(),
+            Some(dir) => match logger.attach_dir(&dir.join(logging::LOG_DIR)) {
+                Ok(path) => log::info!("log file {}", path.display()),
+                Err(e) => log::warn!("no log file: {e}"),
+            },
+            None => {
+                logger.no_file();
+                log::warn!("no log file: no settings directory (profile override is empty or platform configuration is unavailable)");
             }
-            "-h" | "--help" => {
-                print!("{HELP}");
-                return Ok(());
-            }
-            other => unknown.push(other.to_string()),
         }
-    }
-    if !unknown.is_empty() {
-        for option in &unknown {
-            eprintln!("{}: unknown option `{option}`", APP.id);
-        }
-        eprintln!("\n{HELP}");
-        std::process::exit(2);
     }
 
-    // Who draws the window frame: this is the suite's one decision (the desktop on Windows, macOS
-    // and X11; on Wayland, the compositor when it offers server-side decorations, the app on GNOME's
+    let engine = if demo { localsound_engine::demo::demo_engine() } else { Engine::default() };
+    let prefs = load_prefs(&env).unwrap_or_default();
+    let mut options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("Local Sound")
+            .with_inner_size(sane_window_size(prefs.window_size))
+            .with_maximized(prefs.window_maximized)
+            .with_min_inner_size([960.0, 600.0])
+            .with_drag_and_drop(true)
+            .with_app_id(APP_ID),
+        ..Default::default()
+    };
+    if let Some(icon) = app_icon() {
+        options.viewport = options.viewport.with_icon(icon);
+    }
+    // Who draws the window frame is the suite's one decision (the desktop on Windows, macOS and
+    // X11; on Wayland, the compositor when it offers server-side decorations, the app on GNOME's
     // Mutter). `LOCALSOUND_TITLEBAR=app|system` overrides it.
     let choice = craft_window::Choice::probe(craft_window::Prefix::new("LOCALSOUND"));
-    let viewport = craft_window::decorate(
-        egui::ViewportBuilder::default().with_title(APP.name).with_min_inner_size([720.0, 440.0]).with_icon(app_icon()).with_app_id(APP_ID),
-        choice.frame(),
-    );
+    options.viewport = craft_window::decorate(options.viewport, choice.frame());
     let frame = choice.into_frame();
-    eframe::run_native(APP.name, eframe::NativeOptions { viewport, ..Default::default() }, Box::new(move |cc| Ok(Box::new(LocalApp::new(cc, frame)))))
+    // Before eframe creates the wgpu instance: default Windows to DirectX 12 with FXC (see graphics.rs).
+    #[cfg(target_os = "windows")]
+    graphics::configure(&mut options, eframe::wgpu::Backends::from_env(), eframe::wgpu::Dx12Compiler::from_env());
+    #[cfg(all(unix, not(target_os = "macos")))]
+    // winit has no file drag-and-drop on Wayland (only on X11), so dropping files from the file
+    // manager showed a "no" cursor. Run through XWayland when it's there; LOCALSOUND_WAYLAND=1
+    // keeps the native Wayland backend.
+    if env.use_xwayland(std::env::var_os("DISPLAY").as_ref()) {
+        options.event_loop_builder = Some(Box::new(|b| {
+            use winit::platform::x11::EventLoopBuilderExtX11;
+            b.with_x11();
+        }));
+    }
+    eframe::run_native(
+        "Local Sound",
+        options,
+        Box::new(move |cc| {
+            let player =
+                if no_audio { None } else { Some(localsound_playback::Player::with_config(Arc::new(engine.session().clone()), &prefs.audio)) };
+            let mut app = SoundApp::new(engine, player, services());
+            app.set_startup_update_check(true);
+            app.set_system_fonts(env.system_fonts());
+            // The suite's fonts (CJK, Arabic, Hebrew, Devanagari) as fallbacks, and the desktop's
+            // light/dark choice on Linux.
+            fonts::install(&cc.egui_ctx);
+            craft_desktop_theme::follow(&cc.egui_ctx);
+            app.autosave_dir = env.config_dir.as_ref().map(|d| d.join("Autosave"));
+            app.leftovers = app.autosave_dir.as_deref().map(localsound_engine::autosave::leftovers).unwrap_or_default();
+            app.preset_dir = env.config_dir.as_ref().map(|d| d.join("Presets"));
+            app.extra.ui_scale = prefs.ui_scale;
+            app.ui = prefs;
+            if let Some(port) = control_port {
+                let rx = control_server::start(port, cc.egui_ctx.clone());
+                app = app.with_control(rx);
+            }
+            for f in &files {
+                dialogs::open_path(&mut app, f);
+            }
+            // If the system menu bar cannot be built, keep the egui menu bar rather than fail to start.
+            #[cfg(target_os = "macos")]
+            let menu = match native_menu::NativeMenu::new(&app, &cc.egui_ctx) {
+                Ok(m) => {
+                    app.native_menu_bar = true;
+                    Some(m)
+                }
+                Err(e) => {
+                    log::warn!("system menu bar unavailable, using the in-window menu bar: {e}");
+                    None
+                }
+            };
+            Ok(Box::new(App(
+                app,
+                logger,
+                env,
+                frame,
+                #[cfg(target_os = "macos")]
+                menu,
+            )))
+        }),
+    )
+}
+
+/// A saved window size, or the default when the prefs file holds nonsense (NaN, negative, tiny).
+fn sane_window_size([w, h]: [f32; 2]) -> [f32; 2] {
+    if w.is_finite() && h.is_finite() && w >= 960.0 && h >= 600.0 { [w.min(16_384.0), h.min(16_384.0)] } else { [1600.0, 1000.0] }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::set_title;
 
     #[test]
-    fn the_app_id_is_reverse_dns_and_matches_the_desktop_file_name() {
-        assert_eq!(APP_ID, "com.localsound.app");
-        assert_eq!(APP_ID, format!("com.{}.app", APP.id));
+    fn the_app_id_is_reverse_dns_and_matches_the_packaging_names() {
+        assert_eq!(super::APP_ID, "com.localsound.app");
+        assert_eq!(super::APP_ID, format!("com.{}.app", localsound_ui_egui::UPDATE_APP.id));
     }
 
     #[test]
-    fn help_documents_the_flags_the_parser_accepts() {
-        for flag in ["-h", "--help", "--version"] {
-            assert!(HELP.contains(flag), "{flag} is parsed but not documented");
-        }
+    fn the_title_is_sent_only_when_it_changes() {
+        let ctx = egui::Context::default();
+        let titles = |title: &str| {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| set_title(ui.ctx(), title.to_string()));
+            out.textures_delta.clear();
+            out.viewport_output.values().flat_map(|v| &v.commands).filter(|c| matches!(c, egui::ViewportCommand::Title(_))).count()
+        };
+        assert_eq!(titles("Song — Local Sound"), 1);
+        assert_eq!(titles("Song — Local Sound"), 0);
+        assert_eq!(titles("Song * — Local Sound"), 1);
     }
 }

@@ -198,7 +198,7 @@ impl TrackHeight {
     }
 }
 
-/// The default track colour palette (original, chosen for LocalSound).
+/// The default track colour palette (original, chosen for Local Sound).
 pub const TRACK_COLORS: [[u8; 3]; 16] = [
     [86, 132, 214],
     [94, 170, 214],

@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["apps/localsound", "crates/*", "xtask"]
+members = ["apps/localsound", "apps/localsound-cli", "crates/*", "xtask"]
 exclude = ["libs"]
-default-members = ["apps/localsound", "crates/*", "xtask"]
+default-members = ["apps/localsound", "apps/localsound-cli", "crates/*", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -17,10 +17,6 @@ repository = "https://github.com/Styx-Studios/Local-Sound"
 [workspace.dependencies]
 # Vendored craft libs (libs/craft-libs). `crates/update` comes from the suite's single source,
 # Anon5T4R/local-libs: the copy here is a mirror, never edited in place.
-# Not wired while nothing uses them (an unused workspace dependency is a cargo warning):
-# `craft-ui` (widgets/icons/theme), `egui_extras` (tables/images/svg), `serde`/`serde_json` (the
-# app's own settings). Add the line back when the first crate needs it.
-craft-i18n = { path = "libs/craft-libs/crates/i18n/" }
 # Linux: the desktop's light/dark choice reaches `ctx.system_theme()` (winit reports none there);
 # source of truth in local-libs, vendored here and replicated by its sync.ps1.
 craft-desktop-theme = { path = "libs/craft-libs/crates/desktop-theme/" }
@@ -28,6 +24,8 @@ craft-update = { version = "=0.1.0", path = "libs/craft-libs/crates/update/", fe
 craft-window = { path = "libs/craft-libs/crates/window/", features = ["egui"] }
 # Which file paths stored in a session may be opened (engine I/O).
 craft-docpath = { path = "libs/craft-libs/crates/docpath/" }
+# Widgets, icons and theme tokens of the UI (libs/craft-libs/crates/ui).
+craft-ui = { path = "libs/craft-libs/crates/ui/", features = ["serde"] }
 
 # The app's own crates (crates/). No version on a workspace path dependency.
 localsound-time = { path = "crates/time" }
@@ -37,9 +35,9 @@ localsound-dsp = { path = "crates/dsp" }
 localsound-model = { path = "crates/model" }
 localsound-mix = { path = "crates/mix" }
 localsound-engine = { path = "crates/engine" }
-# `localsound-playback` and `localsound-automation` are workspace members but no crate depends on
-# them through the workspace table yet (the app does, once its UI is wired); an unused workspace
-# dependency is a cargo warning, so their lines come back with the first user.
+localsound-playback = { path = "crates/playback" }
+localsound-automation = { path = "crates/automation" }
+localsound-ui-egui = { path = "crates/ui-egui" }
 
 # foundation
 log = "0.4"
@@ -47,8 +45,12 @@ serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "2"
 clap = { version = "4", features = ["derive", "env"] }
+clap_complete = "4.6.11"
+clap_mangen = { version = "0.3.3", features = ["env"] }
 rayon = "1"
 proptest = "1"
+# Whether an output path is one of the inputs (the CLI refuses to replace an input unless asked).
+same-file = "1"
 
 # audio (all pure Rust; deny.toml keeps the crypto back ends that compile C out)
 symphonia = { version = "0.6", default-features = false, features = ["mp1", "mp2", "mp3", "flac", "vorbis", "ogg", "wav", "pcm", "aiff", "isomp4", "aac", "alac", "adpcm", "caf", "mkv"] }
@@ -59,13 +61,21 @@ zip = { version = "9", default-features = false }
 
 # ui
 # 0.37: `default_fonts` is no longer an egui default and the monochrome emoji faces moved behind
-# `monochrome_emoji_fonts`. Every resolution root (native, kittest, wasm) needs both.
+# `monochrome_emoji_fonts`. Every resolution root (native and kittest) needs both.
 egui = { version = "0.37", default-features = false, features = ["default_fonts", "monochrome_emoji_fonts"] }
 eframe = { version = "0.37", default-features = false }
+# Headless UI tests (snapshot and wgpu render come from the crate that uses it).
+egui_kittest = "0.37"
+# Monotonic clock; PNG decoding for images the UI shows.
+web-time = "1.1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+# Log-record timestamps in the app (unmaintained upstream; see deny.toml and the ROADMAP).
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+# The window's event loop (the vendored fork): X11 only, for XWayland.
+winit = { version = "0.30", default-features = false, features = ["x11"] }
 # Native file dialogs: defaults on purpose (Linux gets the XDG portal through zbus, pure Rust;
-# never `default-features = false` - the mold is local-pdf, see the docs in `src/pickers.rs`).
+# never `default-features = false`).
 rfd = "0.17"
-pollster = "1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

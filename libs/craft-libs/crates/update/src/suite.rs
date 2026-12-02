@@ -9,24 +9,28 @@ pub const PHOTOCRAFT: App = App::new("photocraft", "PhotoCraft", "Image editing"
 pub const LOCALIMAGE: App = App {
     publisher: "LocalImage contributors",
     icon_png: Some(include_bytes!("../assets/icons/local-image.png")),
-    ..App::new("local-image", "Local Image", "Image viewer", "Anon5T4R/Local-Image")
+    ..App::new("local-image", "Local Image", "Image viewer", "Styx-Studios/Local-Image")
 };
-pub const LOCALPAINT: App = App {
-    former_names: &["LocalPaint"],
-    publisher: "Local Paint contributors",
-    icon_png: Some(include_bytes!("../assets/icons/localpaint.png")),
-    ..App::new("localpaint", "Local Paint", "Image editing", "Anon5T4R/Local-Paint")
+pub const LOCALRASTER: App = App {
+    former_ids: &["localpaint"],
+    former_names: &["LocalPaint", "Local Paint"],
+    publisher: "Local Raster contributors",
+    icon_png: Some(include_bytes!("../assets/icons/localraster.png")),
+    ..App::new("localraster", "Local Raster", "Image editing", "Styx-Studios/Local-Raster")
 };
+/// Local Paint's old name.
+#[deprecated(note = "renamed: use LOCALRASTER")]
+pub const LOCALPAINT: App = LOCALRASTER;
 pub const LOCALPHOTO: App = App {
     publisher: "Local Photo contributors",
     icon_png: Some(include_bytes!("../assets/icons/localphoto.png")),
-    ..App::new("localphoto", "Local Photo", "Photo library and raw development", "Anon5T4R/Local-Photo")
+    ..App::new("localphoto", "Local Photo", "Photo library and raw development", "Styx-Studios/Local-Photo")
 };
 pub const LOCALVECTOR: App = App {
     former_names: &["LocalVector"],
     publisher: "Local Vector contributors",
     icon_png: Some(include_bytes!("../assets/icons/localvector.png")),
-    ..App::new("localvector", "Local Vector", "Vector illustration", "Anon5T4R/Local-Vector")
+    ..App::new("localvector", "Local Vector", "Vector illustration", "Styx-Studios/Local-Vector")
 };
 pub const VECTORCRAFT: App = App::new("vectorcraft", "VectorCraft", "Vector illustration", "storytold/vectorcraft");
 pub const FILMCRAFT: App = App::new("filmcraft", "FilmCraft", "Video editing, color and sound", "storytold/filmcraft");
@@ -41,42 +45,45 @@ pub const LOCALPDF: App = App {
     former_names: &["PrintCraft", "LocalPDF"],
     publisher: "Local PDF contributors",
     icon_png: Some(include_bytes!("../assets/icons/localpdf.png")),
-    ..App::new("localpdf", "Local PDF", "Reading, organizing and protecting PDFs", "Anon5T4R/local-pdf")
+    ..App::new("localpdf", "Local PDF", "Reading, organizing and protecting PDFs", "Styx-Studios/Local-PDF")
 };
 pub const EFFECTCRAFT: App = App::new("effectcraft", "EffectCraft", "Motion graphics and visual effects", "storytold/effectcraft");
 pub const DESIGNCRAFT: App = App::new("designcraft", "DesignCraft", "Page layout and publishing", "storytold/designcraft");
 pub const FIGCRAFT: App = App::new("figcraft", "FigCraft", "Interface design and prototyping", "storytold/figcraft");
 pub const WORDCRAFT: App = App::new("wordcraft", "WordCraft", "Writing and document design", "storytold/wordcraft");
-pub const LOCALOFFICE: App = App {
-    former_ids: &["wordcraft"],
-    former_names: &["WordCraft", "LocalOffice"],
-    publisher: "Local Word contributors",
-    icon_png: Some(include_bytes!("../assets/icons/localoffice.png")),
-    ..App::new("localoffice", "Local Word", "Writing and document design", "Anon5T4R/local-office")
+pub const LOCALWRITER: App = App {
+    former_ids: &["localoffice", "wordcraft"],
+    former_names: &["Local Word", "WordCraft", "LocalOffice"],
+    publisher: "Local Writer contributors",
+    icon_png: Some(include_bytes!("../assets/icons/localwriter.png")),
+    ..App::new("localwriter", "Local Writer", "Writing and document design", "Styx-Studios/Local-Writer")
 };
+/// Local Writer's old name (Local Word).
+#[deprecated(note = "renamed: use LOCALWRITER")]
+pub const LOCALOFFICE: App = LOCALWRITER;
 pub const SOUNDCRAFT: App = App::new("soundcraft", "SoundCraft", "Recording, editing and mixing audio", "storytold/soundcraft");
 pub const DECKCRAFT: App = App::new("deckcraft", "DeckCraft", "Presentations and slide shows", "storytold/deckcraft");
 pub const LOCALSLIDES: App = App {
     developer: "Local Slides contributors",
     publisher: "Local Slides contributors",
     icon_png: Some(include_bytes!("../assets/icons/localslides.png")),
-    ..App::new("localslides", "Local Slides", "Slide decks and presentations", "Anon5T4R/local-slides")
+    ..App::new("localslides", "Local Slides", "Slide decks and presentations", "Styx-Studios/Local-Slides")
 };
 pub const LOCALSHEETS: App = App {
-    developer: "Anon5T4R",
+    developer: "Styx Studios",
     publisher: "Anon5T4R",
     icon_png: Some(include_bytes!("../assets/icons/localsheets.png")),
-    ..App::new("localsheets", "Local Sheets", "Spreadsheets and data", "Anon5T4R/local-sheets")
+    ..App::new("localsheets", "Local Sheets", "Spreadsheets and data", "Styx-Studios/Local-Sheets")
 };
 pub const LOCALKEYS: App = App {
     publisher: "LocalKeys contributors",
     icon_png: Some(include_bytes!("../assets/icons/local-keys.png")),
-    ..App::new("local-keys", "Local Keys", "Password manager", "Anon5T4R/Local-Keys")
+    ..App::new("local-keys", "Local Keys", "Password manager", "Styx-Studios/Local-Keys")
 };
 pub const LOCALUTILS: App = App {
     publisher: "Local Utils contributors",
     icon_png: Some(include_bytes!("../assets/icons/local-utils.png")),
-    ..App::new("local-utils", "Local Utils", "Everyday utilities", "Anon5T4R/Local-Utils")
+    ..App::new("local-utils", "Local Utils", "Everyday utilities", "Styx-Studios/Local-Utils")
 };
 /// Local Player (the player app; "RS" is the fork's old name, the binary keeps `local-player-rs`).
 pub const LOCALPLAYER: App = App {
@@ -84,17 +91,36 @@ pub const LOCALPLAYER: App = App {
     former_names: &["Local Player RS"],
     publisher: "Local Player RS contributors",
     icon_png: Some(include_bytes!("../assets/icons/local-player.png")),
-    ..App::new("local-player", "Local Player", "Media player", "Anon5T4R/Local-Player")
+    ..App::new("local-player", "Local Player", "Media player", "Styx-Studios/Local-Player")
 };
-pub const LOCALOBSIDIAN: App = App {
-    publisher: "Local Obsidian contributors",
-    icon_png: Some(include_bytes!("../assets/icons/localobsidian.png")),
-    ..App::new("localobsidian", "Local Obsidian", "Notes, wikilinks and attachments", "Anon5T4R/Local-Obsidian")
+pub const LOCALNOTEBOOK: App = App {
+    former_ids: &["localobsidian"],
+    former_names: &["Local Obsidian"],
+    publisher: "Local Notebook contributors",
+    icon_png: Some(include_bytes!("../assets/icons/localnotebook.png")),
+    ..App::new("localnotebook", "Local Notebook", "Notes, wikilinks and attachments", "Styx-Studios/Local-Notebook")
 };
-pub const LOCALMIND: App = App {
-    publisher: "Local Mind contributors",
-    icon_png: Some(include_bytes!("../assets/icons/localmind.png")),
-    ..App::new("localmind", "Local Mind", "Mind maps with a balanced layout", "Anon5T4R/Local-Mind")
+/// Local Notebook's old name (Local Obsidian).
+#[deprecated(note = "renamed: use LOCALNOTEBOOK")]
+pub const LOCALOBSIDIAN: App = LOCALNOTEBOOK;
+pub const LOCALMINDMAP: App = App {
+    former_ids: &["localmind"],
+    former_names: &["Local Mind"],
+    publisher: "Local Mindmap contributors",
+    icon_png: Some(include_bytes!("../assets/icons/localmindmap.png")),
+    ..App::new("localmindmap", "Local Mindmap", "Mind maps with a balanced layout", "Styx-Studios/Local-Mindmap")
+};
+/// Local Mindmap's old name (Local Mind).
+#[deprecated(note = "renamed: use LOCALMINDMAP")]
+pub const LOCALMIND: App = LOCALMINDMAP;
+pub const LOCALAGENDA: App = App {
+    publisher: "Local Agenda contributors",
+    ..App::new(
+        "localagenda",
+        "Local Agenda",
+        "Calendar, tasks and reminders that work offline, with no account; syncs through any folder.",
+        "Styx-Studios/Local-Agenda",
+    )
 };
 pub const CADCRAFT: App = App::new("cadcraft", "CADCraft", "Computer-aided design and drafting", "storytold/cadcraft");
 pub const GRIDCRAFT: App = App::new("gridcraft", "GridCraft", "Spreadsheets and data", "storytold/gridcraft");
@@ -105,10 +131,10 @@ pub const GRIDCRAFT: App = App::new("gridcraft", "GridCraft", "Spreadsheets and 
 pub const LAUNCHER: App = App::new("artcraft-launcher", "ArtCraft Launcher", "Installs and updates the Craft App Suite", "storytold/craft-launcher");
 
 /// The Craft App Suite, in getartcraft.com's display order.
-pub const SUITE: [App; 26] = [
+pub const SUITE: [App; 27] = [
     PHOTOCRAFT,
     LOCALIMAGE,
-    LOCALPAINT,
+    LOCALRASTER,
     LOCALPHOTO,
     LOCALVECTOR,
     VECTORCRAFT,
@@ -120,7 +146,7 @@ pub const SUITE: [App; 26] = [
     DESIGNCRAFT,
     FIGCRAFT,
     WORDCRAFT,
-    LOCALOFFICE,
+    LOCALWRITER,
     SOUNDCRAFT,
     DECKCRAFT,
     LOCALSLIDES,
@@ -128,8 +154,9 @@ pub const SUITE: [App; 26] = [
     LOCALKEYS,
     LOCALUTILS,
     LOCALPLAYER,
-    LOCALOBSIDIAN,
-    LOCALMIND,
+    LOCALNOTEBOOK,
+    LOCALMINDMAP,
+    LOCALAGENDA,
     CADCRAFT,
     GRIDCRAFT,
 ];
@@ -156,7 +183,7 @@ mod tests {
     #[test]
     fn the_player_carries_its_old_name_and_binary() {
         let player = by_id("local-player").expect("the player is in the suite");
-        assert_eq!((player.name, player.repo), ("Local Player", "Anon5T4R/Local-Player"));
+        assert_eq!((player.name, player.repo), ("Local Player", "Styx-Studios/Local-Player"));
         assert_eq!(player.publisher, "Local Player RS contributors", "the MSI's Manufacturer");
         assert!(player.names().any(|name| name == "Local Player RS"));
         assert!(player.stems().any(|stem| stem == "local-player-rs"));
@@ -177,23 +204,36 @@ mod tests {
         assert!(by_id(LAUNCHER.id).is_none());
         assert_eq!(by_id("pdfcraft").map(|a| a.former_ids), Some(&["printcraft"][..]));
         assert_eq!(by_id("localpdf").map(|a| a.former_names), Some(&["PrintCraft", "LocalPDF"][..]));
-        assert_eq!(by_id("localoffice").map(|a| (a.name, a.publisher)), Some(("Local Word", "Local Word contributors")));
-        assert_eq!(by_id("localpaint").map(|a| a.repo), Some("Anon5T4R/Local-Paint"));
+        assert_eq!(by_id("localwriter").map(|a| (a.name, a.publisher)), Some(("Local Writer", "Local Writer contributors")));
+        assert_eq!(by_id("localraster").map(|a| a.repo), Some("Styx-Studios/Local-Raster"));
         assert_eq!(
             by_id("localphoto").map(|a| (a.name, a.publisher, a.repo)),
-            Some(("Local Photo", "Local Photo contributors", "Anon5T4R/Local-Photo"))
+            Some(("Local Photo", "Local Photo contributors", "Styx-Studios/Local-Photo"))
         );
-        assert_eq!(by_id("localvector").map(|a| (a.publisher, a.repo)), Some(("Local Vector contributors", "Anon5T4R/Local-Vector")));
+        assert_eq!(by_id("localvector").map(|a| (a.publisher, a.repo)), Some(("Local Vector contributors", "Styx-Studios/Local-Vector")));
         assert_eq!(by_id("localslides").map(|a| (a.name, a.publisher)), Some(("Local Slides", "Local Slides contributors")));
-        assert_eq!(by_id("localsheets").map(|a| (a.name, a.publisher, a.repo)), Some(("Local Sheets", "Anon5T4R", "Anon5T4R/local-sheets")));
+        assert_eq!(by_id("localsheets").map(|a| (a.name, a.publisher, a.repo)), Some(("Local Sheets", "Anon5T4R", "Styx-Studios/Local-Sheets")));
+        assert_eq!(
+            by_id("localagenda").map(|a| (a.name, a.publisher, a.repo)),
+            Some(("Local Agenda", "Local Agenda contributors", "Styx-Studios/Local-Agenda"))
+        );
         assert_eq!(by_id("local-image").map(|a| a.publisher), Some("LocalImage contributors"));
         assert_eq!(by_id("local-keys").map(|a| a.publisher), Some("LocalKeys contributors"));
         assert_eq!(by_id("local-utils").map(|a| a.publisher), Some("Local Utils contributors"));
         assert_eq!(by_id("local-player").map(|a| a.publisher), Some("Local Player RS contributors"));
         assert_eq!(
-            by_id("localobsidian").map(|a| (a.name, a.publisher, a.repo)),
-            Some(("Local Obsidian", "Local Obsidian contributors", "Anon5T4R/Local-Obsidian"))
+            by_id("localnotebook").map(|a| (a.name, a.publisher, a.repo)),
+            Some(("Local Notebook", "Local Notebook contributors", "Styx-Studios/Local-Notebook"))
         );
-        assert_eq!(by_id("localmind").map(|a| (a.name, a.publisher, a.repo)), Some(("Local Mind", "Local Mind contributors", "Anon5T4R/Local-Mind")));
+        assert_eq!(
+            by_id("localmindmap").map(|a| (a.name, a.publisher, a.repo)),
+            Some(("Local Mindmap", "Local Mindmap contributors", "Styx-Studios/Local-Mindmap"))
+        );
+    }
+
+    #[test]
+    fn nothing_is_fetched_from_the_personal_account_any_more() {
+        // Every repo moved to Styx-Studios and the bridge releases went out; GitHub redirects the old addresses.
+        assert!(SUITE.iter().all(|a| !a.repo.starts_with("Anon5T4R/") && !a.former_repos.iter().any(|r| r.starts_with("Anon5T4R/"))));
     }
 }

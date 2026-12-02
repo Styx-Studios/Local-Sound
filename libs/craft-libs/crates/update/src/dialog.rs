@@ -78,7 +78,7 @@ impl StartupPrompt {
                     .corner_radius(egui::CornerRadius::ZERO)
                     .inner_margin(egui::Margin::symmetric(20, 18))
                     .show(ui, |ui| {
-                        ui.set_width(400.0);
+                        ui.set_width(card_width(ctx));
                         style_card(ui, &pal);
                         let version_line = format!("v{} to {}", self.running_version, self.release.version_label());
                         if card_header(ui, self.app, &pal, true, &version_line) {
@@ -88,16 +88,14 @@ impl StartupPrompt {
                         ui.add_space(8.0);
 
                         if let Some(msg) = &self.status_message {
-                            let alert_bg = if is_dark { Color32::from_rgb(50, 30, 20) } else { Color32::from_rgb(255, 242, 235) };
-                            let alert_color = Color32::from_rgb(225, 95, 30);
                             egui::Frame::new()
-                                .fill(alert_bg)
-                                .stroke(egui::Stroke::new(1.0, alert_color))
+                                .fill(alert_bg(is_dark))
+                                .stroke(egui::Stroke::new(1.0, ALERT_EDGE))
                                 .corner_radius(egui::CornerRadius::ZERO)
                                 .inner_margin(egui::Margin::symmetric(10, 6))
                                 .show(ui, |ui| {
                                     ui.set_width(ui.available_width());
-                                    ui.label(RichText::new(msg).size(12.0).color(alert_color));
+                                    ui.add(egui::Label::new(RichText::new(msg).size(12.0).color(alert_ink(is_dark))).wrap());
                                 });
                             ui.add_space(4.0);
                         }
@@ -110,7 +108,8 @@ impl StartupPrompt {
                         } else {
                             let desc =
                                 format!("{} {} is available with the latest features and bug fixes.", self.app.name, self.release.version_label());
-                            ui.label(RichText::new(desc).size(12.5).color(text_muted));
+                            // Wraps explicitly: an Area does not, and the long line would widen the card past a narrow window.
+                            ui.add(egui::Label::new(RichText::new(desc).size(12.5).color(text_muted)).wrap());
                         }
 
                         ui.add_space(10.0);
@@ -222,6 +221,12 @@ impl Palette {
 
 /// The dimmed modal backdrop; it senses clicks so they don't reach widgets underneath. True when
 /// it was clicked (a click outside the card).
+/// The card's content width: 400, but never wider than the window minus the card's own margins and stroke
+/// (42) and a gutter on each side, so in a narrow window (the suite's minimum is 340) the X stays inside.
+fn card_width(ctx: &egui::Context) -> f32 {
+    (ctx.content_rect().width() - 58.0).clamp(200.0, 400.0)
+}
+
 fn backdrop(ctx: &egui::Context) -> bool {
     let screen_rect = ctx.content_rect();
     egui::Area::new(egui::Id::unique("craft_update_backdrop"))
@@ -269,9 +274,12 @@ fn card_header(ui: &mut egui::Ui, app: &App, pal: &Palette, update_pill: bool, s
 
         ui.add_space(4.0);
 
-        ui.vertical(|ui| {
+        // The text gets what the close button leaves, and its first line wraps: "<name> by <developer> UPDATE" on
+        // one line would widen the card past a narrow window.
+        let text_width = (ui.available_width() - 26.0).max(80.0);
+        ui.allocate_ui_with_layout(Vec2::new(text_width, 34.0), Layout::top_down(Align::Min), |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(app.name).size(15.0).strong().color(text_primary));
                 ui.label(RichText::new(format!("by {}", app.developer)).size(11.5).color(text_muted));
                 if update_pill {
@@ -360,7 +368,7 @@ impl CheckResultDialog {
                     .corner_radius(egui::CornerRadius::ZERO)
                     .inner_margin(egui::Margin::symmetric(20, 18))
                     .show(ui, |ui| {
-                        ui.set_width(400.0);
+                        ui.set_width(card_width(ctx));
                         style_card(ui, &pal);
                         if card_header(ui, self.app, &pal, false, &format!("v{}", self.running_version)) {
                             response = CheckResultResponse::Close;
@@ -379,8 +387,7 @@ impl CheckResultDialog {
                                 ui.label(RichText::new(text).size(12.5).color(text_muted));
                             }
                             Status::Failed(error) => {
-                                let alert_color = Color32::from_rgb(225, 95, 30);
-                                ui.label(RichText::new("Could not check for updates.").size(12.5).strong().color(alert_color));
+                                ui.label(RichText::new("Could not check for updates.").size(12.5).strong().color(alert_ink(pal.is_dark)));
                                 ui.add(egui::Label::new(RichText::new(error).size(12.0).color(text_muted)).selectable(true));
                                 ui.label(
                                     RichText::new(format!("All releases are listed at {}", self.app.releases_url())).size(11.5).color(text_muted),
@@ -388,14 +395,23 @@ impl CheckResultDialog {
                             }
                             Status::Idle => {}
                         }
+                        if !matches!(status, Status::Checking) {
+                            // Where the answer came from, quietly: a renamed or moved app shows which repository it asks.
+                            ui.add_space(4.0);
+                            ui.label(
+                                RichText::new(format!("Checked {}", self.app.repo_url().trim_start_matches("https://"))).size(10.5).color(text_muted),
+                            );
+                        }
 
                         if !matches!(status, Status::Checking) {
                             ui.add_space(10.0);
                             let (hairline_rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), egui::Sense::hover());
                             ui.painter().hline(hairline_rect.x_range(), hairline_rect.top(), egui::Stroke::new(1.0, border_color));
                             ui.add_space(8.0);
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                ui.set_min_height(26.0);
+                            // A row of the buttons' height: a bare right-to-left layout here would take the
+                            // whole height left on the screen and stretch the card to it.
+                            let row = Vec2::new(ui.available_width(), 26.0);
+                            ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
                                 let ok = egui::Button::new(RichText::new("OK").size(10.5).strong().monospace().color(on_fill))
                                     .fill(fill)
                                     .corner_radius(egui::CornerRadius::ZERO)
@@ -428,6 +444,20 @@ fn button_states(is_dark: bool) -> (Color32, Color32) {
     } else {
         (Color32::from_rgb(236, 236, 241), Color32::from_rgb(222, 222, 230))
     }
+}
+
+/// The alert's edge: the suite's orange, which as text on the alert's own background reads at only 3.3:1 (light)
+/// and 4.4:1 (dark).
+const ALERT_EDGE: Color32 = Color32::from_rgb(225, 95, 30);
+
+/// The alert's background.
+fn alert_bg(is_dark: bool) -> Color32 {
+    if is_dark { Color32::from_rgb(50, 30, 20) } else { Color32::from_rgb(255, 242, 235) }
+}
+
+/// Alert text: the orange darkened (light) or lightened (dark) to reach WCAG AA (4.5:1) on the alert and on the card.
+fn alert_ink(is_dark: bool) -> Color32 {
+    if is_dark { Color32::from_rgb(240, 120, 60) } else { Color32::from_rgb(180, 70, 15) }
 }
 
 /// The prompt's blue for an app that names no accent ([`App::accent`]).
@@ -532,8 +562,12 @@ mod tests {
     }
 
     fn frame(ctx: &Context, prompt: &mut StartupPrompt, events: Vec<Event>) -> (StartupPromptResponse, FullOutput) {
+        frame_in(ctx, prompt, events, screen())
+    }
+
+    fn frame_in(ctx: &Context, prompt: &mut StartupPrompt, events: Vec<Event>, screen: Rect) -> (StartupPromptResponse, FullOutput) {
         let mut response = StartupPromptResponse::Pending;
-        let mut output = ctx.run_ui(RawInput { screen_rect: Some(screen()), events, ..RawInput::default() }, |ui| {
+        let mut output = ctx.run_ui(RawInput { screen_rect: Some(screen), events, ..RawInput::default() }, |ui| {
             response = prompt.show(ui.ctx());
         });
         output.textures_delta.clear(); // Headless test: no renderer consumes the font atlas.
@@ -747,6 +781,26 @@ mod tests {
         assert!((link.y - button.y).abs() <= 1.0, "link centred at {} but the button at {}", link.y, button.y);
     }
 
+    /// In the suite's narrowest window (340) the whole card, its X included, stays inside the window.
+    #[test]
+    fn the_prompt_fits_a_narrow_window() {
+        let ctx = dark_context();
+        let mut prompt = prompt_for(false);
+        let narrow = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(340.0, 480.0));
+        frame_in(&ctx, &mut prompt, Vec::new(), narrow);
+        let (_, output) = frame_in(&ctx, &mut prompt, Vec::new(), narrow);
+        // Every painted shape (text, buttons, the X), not just the card: a line that does not wrap widens the
+        // card and pushes the buttons out. The full-window backdrop is the one shape as wide as the window.
+        for clipped in &output.shapes {
+            let rect = clipped.shape.visual_bounding_rect();
+            if rect.is_finite() && rect.width() < 340.0 {
+                assert!(rect.min.x >= 0.0 && rect.max.x <= 340.0, "{rect:?} leaves the 340 pt window");
+            }
+        }
+        let download = text_pos(&output, "DOWNLOAD").expect("the buttons are painted");
+        assert!(download.x < 340.0);
+    }
+
     #[test]
     fn clicking_download_answers_download() {
         let ctx = dark_context();
@@ -809,7 +863,7 @@ mod tests {
         let mut prompt = prompt_for(false);
         frame(&ctx, &mut prompt, Vec::new());
         let (_, output) = frame(&ctx, &mut prompt, Vec::new());
-        assert!(painted_text(&output).lines().any(|l| l == "by Anon5T4R"), "every suite app is Anon5T4R's by default");
+        assert!(painted_text(&output).lines().any(|l| l == "by Styx Studios"), "every suite app is Styx Studios' by default");
 
         // An app can name its own developer.
         static OTHER: std::sync::OnceLock<App> = std::sync::OnceLock::new();
@@ -819,7 +873,7 @@ mod tests {
         frame(&ctx, &mut prompt, Vec::new());
         let (_, output) = frame(&ctx, &mut prompt, Vec::new());
         let painted = painted_text(&output);
-        assert!(painted.lines().any(|l| l == "by Someone Else") && !painted.contains("by Anon5T4R"), "{painted}");
+        assert!(painted.lines().any(|l| l == "by Someone Else") && !painted.contains("by Styx Studios"), "{painted}");
     }
 
     #[test]
@@ -923,7 +977,7 @@ mod tests {
     #[test]
     fn every_suite_app_that_is_ours_carries_its_own_icon() {
         let mut seen = 0;
-        for app in crate::suite::SUITE.iter().filter(|app| app.repo.starts_with("Anon5T4R/")) {
+        for app in crate::suite::SUITE.iter().filter(|app| app.repo.starts_with("Styx-Studios/")) {
             let png = app.icon_png.unwrap_or_else(|| panic!("{} carries no icon", app.name));
             let image = decode_icon(png, ICON_MAX_SIDE).unwrap_or_else(|| panic!("{}'s icon does not decode", app.name));
             assert_eq!(image.size, [128, 128], "{}'s icon is not 128 px", app.name);
@@ -1020,5 +1074,51 @@ mod tests {
 
         let escape = Event::Key { key: Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
         assert_eq!(run(&dark_context(), &Status::UpToDate, vec![escape]).0, CheckResultResponse::Close);
+    }
+
+    #[test]
+    fn alert_text_reaches_aa_on_the_alert_and_on_the_card() {
+        for is_dark in [false, true] {
+            let card = if is_dark { DARK_CARD } else { Color32::WHITE };
+            for bg in [alert_bg(is_dark), card] {
+                let ratio = contrast(alert_ink(is_dark), bg);
+                assert!(ratio >= 4.5, "alert text at {ratio:.2}:1 on {bg:?} (dark: {is_dark})");
+            }
+        }
+    }
+
+    /// The card wraps its text and buttons: it used to stretch to the window's height (Local Writer, 2026-11-24).
+    #[test]
+    fn check_result_card_hugs_its_content_and_names_the_repository() {
+        let dialog = CheckResultDialog::new(&crate::suite::LOCALWRITER, "0.12.4");
+        let ctx = dark_context();
+        let mut output = None;
+        for _ in 0..2 {
+            let mut out = ctx.run_ui(RawInput { screen_rect: Some(screen()), ..RawInput::default() }, |ui| {
+                dialog.show(ui.ctx(), &Status::UpToDate);
+            });
+            out.textures_delta.clear();
+            output = Some(out);
+        }
+        let output = output.unwrap();
+        assert!(painted_text(&output).contains("Checked github.com/Styx-Studios/Local-Writer"), "{}", painted_text(&output));
+        let card = card_rect(&output).expect("the card is painted");
+        assert!(card.height() < 200.0, "card {card:?} on a {:?} screen", screen());
+    }
+
+    /// The largest filled rectangle in `output` that isn't the screen-wide backdrop: the card.
+    fn card_rect(output: &FullOutput) -> Option<Rect> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<Rect>) {
+            match shape {
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
+                egui::Shape::Rect(r) if r.fill != Color32::TRANSPARENT => out.push(r.rect),
+                _ => {}
+            }
+        }
+        let mut rects = Vec::new();
+        for clipped in &output.shapes {
+            walk(&clipped.shape, &mut rects);
+        }
+        rects.into_iter().filter(|r| r.width() < screen().width() - 1.0).max_by(|a, b| a.area().total_cmp(&b.area()))
     }
 }

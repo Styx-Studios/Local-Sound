@@ -43,15 +43,25 @@ pub const TABLE: &[(&str, Class)] = &[
     // L6 apps and tooling
     ("localsound", Class::Exempt),
     ("xtask", Class::Exempt),
-    // A born app adds its engine crates here as it writes them, e.g.:
-    // ("core", Class::Layer(0)),
-    // ("engine", Class::Layer(3)),
+    // L0 timebases: samples, tempo and meter maps; Standard MIDI Files
+    ("time", Class::Layer(0)),
+    ("midi", Class::Layer(0)),
+    // L1 audio file I/O (codecs, peaks) and the built-in plugins / DSP
+    ("audio-io", Class::Layer(1)),
+    ("dsp", Class::Layer(1)),
+    // L2 the session document
+    ("model", Class::Layer(2)),
+    // L3 the mix engine for playback and offline bounce
+    ("mix", Class::Layer(3)),
+    // L4 command registry, undo, editing, import/export; audio device I/O
+    ("engine", Class::Layer(4)),
+    ("playback", Class::Layer(4)),
+    // L5 agent control: MCP server, headless backend, control-channel client
+    ("automation", Class::Layer(5)),
 ];
 
 /// Explicit orderings *within* a layer (earlier may be used by later).
-pub const INTRA_LAYER_ORDER: &[&[&str]] = &[
-    // e.g. &["geom", "color", "raster"],
-];
+pub const INTRA_LAYER_ORDER: &[&[&str]] = &[];
 
 /// The package-name prefix of the app's own crates. A born app renames it with the rest of the
 /// template (`scripts/nascer-app.ps1`).

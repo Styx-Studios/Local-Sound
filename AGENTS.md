@@ -1,9 +1,8 @@
-# AGENTS.md — Local Sound (template)
+# AGENTS.md — Local Sound
 
-Molde executável dos apps desktop da suíte Local: Rust puro + egui forkado, sem domínio de app.
-Um app novo nasce deste repositório (README.md, "Como nascer um app") em vez de ser copiado de
-outro app. Enquanto o repo for o template, as regras valem para ele mesmo; depois de renomeado,
-valem para o app nascido.
+Estação de trabalho de áudio multipista (faixas de áudio e MIDI, mixer, plugins embutidos, partitura),
+Rust puro + egui forkado. É a porta do SoundCraft v0.17.0 para a suíte Local: a base e as
+divergências estão em `UPSTREAM-SYNC.md`.
 
 ## Regras
 - **Dependências:** toda dep que entra/sai/atualiza exige `Cargo.lock` commitado +
@@ -28,8 +27,17 @@ valem para o app nascido.
 - `apps/localsound` — o app: `main.rs` (args, ícone, janela), `app.rs` (barra de menus, About com
   update, página), `i18n.rs`, `pickers.rs`, `fonts.rs`, `suite_entry.rs` (entrada do app no catálogo),
   `build.rs` (ícone/VERSIONINFO, catálogos i18n, fontes)
-- `crates/` — **não existe ainda**: o app nascido cria `crates/<id>-<nome>` e registra em
-  `xtask/src/layers.rs` (`TABLE`); `cargo xtask layers` cobra registro e direção das deps
+- `crates/` — as crates do app (`localsound-<nome>`), em camadas conferidas pelo `cargo xtask layers`
+  (nada abaixo de L6 depende de egui, eframe, winit ou rfd):
+  L0 `time` (amostras, tempo, compassos, grade) e `midi`; L1 `audio-io` (formatos de áudio, picos de
+  forma de onda) e `dsp` (plugins embutidos, FFT, medidores); L2 `model` (o documento da sessão);
+  L3 `mix` (motor de mixagem); L4 `engine` (registro de comandos, undo, edição, import/export,
+  bounce) e `playback` (I/O de dispositivo de áudio); L5 `automation` (servidor MCP e canal de
+  controle); L6 `ui-egui` (a UI) e o app.
+  Comandos em `crates/engine/src/cmd/*` (id, rótulo, menu, atalho, doc dos parâmetros, `enabled`,
+  `run`), um módulo por área do menu com seu `specs()` em `cmd.rs`. Menus, atalhos, CLI, canal de
+  controle e MCP despacham os mesmos ids; os painéis agem por `engine.execute(id, params)`.
+  A tabela de camadas vive em `xtask/src/layers.rs` (`TABLE`).
 - `libs/` — forks vendored: `craft-libs` (com `crates/update` espelhado do `local-libs`),
   `egui` 6d518fc, `winit` a517b38, `winprint.rs`, `rustls-rustcrypto`
 - `assets/` — `app-icon/` (placeholder!), `craft-fonts/` vendored (build input `CRAFT_FONTS_DIR`),
@@ -39,6 +47,16 @@ valem para o app nascido.
 - `scripts/` — `nascer-app.ps1` (renomeação paramétrica do molde)
 - `xtask/` — `ci`, `fmt`, `assets`, `layers`, `version`, `ico`
 - `scripts/check-mirror.sh` — confere as crates e os assets (`craft-fonts`) espelhados do `local-libs` contra a fonte (CI e `xtask ci`)
+
+## Fora desta versão (ROADMAP)
+
+- **Plugins de terceiros (CLAP, VST3, Audio Units):** as crates de host não foram portadas (FFI com
+  código de terceiros). Uma sessão continua guardando esses inserts e instrumentos pelo id
+  (`clap:`, `vst3:`, `au:`; `localsound_mix::instances::THIRD_PARTY_PREFIXES`), mas nenhum deles
+  resolve para plugin: ficam fora do caminho do sinal e os comandos do mixer recusam o id.
+- **Faixa de vídeo:** sem importar filme nem decodificar imagem (`craft-media`/`craft-video` fora).
+  O modelo mantém `Session::videos` para o formato continuar compatível.
+- **Web (wasm32) e ASIO** (baixa o SDK da Steinberg): fora.
 
 ## Build
 ```

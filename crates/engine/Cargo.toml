@@ -1,0 +1,29 @@
+[package]
+name = "localsound-engine"
+description = "LocalSound command engine: commands, undo, editing operations, import/export, bounce, parity catalog"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+localsound-time.workspace = true
+localsound-audio-io.workspace = true
+localsound-midi.workspace = true
+localsound-dsp.workspace = true
+localsound-model.workspace = true
+localsound-mix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+log.workspace = true
+zip.workspace = true
+craft-docpath.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

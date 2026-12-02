@@ -35,10 +35,69 @@ allow = ["OFL-1.1", "Ubuntu-font-1.0"]
 crate = "webpki-root-certs"
 allow = ["CDLA-Permissive-2.0"]
 
+# MPL-2.0 é copyleft só no nível de arquivo. As crates symphonia (decodificação de áudio comprimido
+# no localsound-audio-io) entram sem modificação, direto do crates.io; nada do app é derivado delas.
+# Exceção crate a crate, nunca no allow geral.
+[[licenses.exceptions]]
+crate = "symphonia"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia-bundle-flac"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia-bundle-mp3"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia-codec-aac"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia-codec-adpcm"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia-codec-alac"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia-codec-pcm"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia-codec-vorbis"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia-common"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia-core"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia-format-caf"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia-format-isomp4"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia-format-mkv"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia-format-ogg"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia-format-riff"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia-metadata"
+allow = ["MPL-2.0"]
+
 [bans]
 multiple-versions = "allow"
 wildcards = "deny"
 allow-wildcard-paths = true
+# Purity lock (audit A-005 of the suite): none of these is compiled into Local Sound. They embed C
+# or assembly (`aws-lc-*` builds C with CMake, `ring` ships C and asm); the suite is pure Rust.
+deny = [
+    { crate = "aws-lc-sys", reason = "compiles C (CMake); the suite is pure Rust" },
+    { crate = "aws-lc-rs", reason = "pulls aws-lc-sys (C); the suite is pure Rust" },
+    { crate = "ring", reason = "ships C and assembly; the suite is pure Rust" },
+]
 
 [sources]
 unknown-registry = "deny"

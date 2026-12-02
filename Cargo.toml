@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["apps/localsound", "xtask"]
+members = ["apps/localsound", "crates/*", "xtask"]
 exclude = ["libs"]
-default-members = ["apps/localsound", "xtask"]
+default-members = ["apps/localsound", "crates/*", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -26,10 +26,36 @@ craft-i18n = { path = "libs/craft-libs/crates/i18n/" }
 craft-desktop-theme = { path = "libs/craft-libs/crates/desktop-theme/" }
 craft-update = { version = "=0.1.0", path = "libs/craft-libs/crates/update/", features = ["egui", "icons"] }
 craft-window = { path = "libs/craft-libs/crates/window/", features = ["egui"] }
+# Which file paths stored in a session may be opened (engine I/O).
+craft-docpath = { path = "libs/craft-libs/crates/docpath/" }
+
+# The app's own crates (crates/). No version on a workspace path dependency.
+localsound-time = { path = "crates/time" }
+localsound-audio-io = { path = "crates/audio-io" }
+localsound-midi = { path = "crates/midi" }
+localsound-dsp = { path = "crates/dsp" }
+localsound-model = { path = "crates/model" }
+localsound-mix = { path = "crates/mix" }
+localsound-engine = { path = "crates/engine" }
+# `localsound-playback` and `localsound-automation` are workspace members but no crate depends on
+# them through the workspace table yet (the app does, once its UI is wired); an unused workspace
+# dependency is a cargo warning, so their lines come back with the first user.
 
 # foundation
 log = "0.4"
+serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
+thiserror = "2"
+clap = { version = "4", features = ["derive", "env"] }
+rayon = "1"
+proptest = "1"
+
+# audio (all pure Rust; deny.toml keeps the crypto back ends that compile C out)
+symphonia = { version = "0.6", default-features = false, features = ["mp1", "mp2", "mp3", "flac", "vorbis", "ogg", "wav", "pcm", "aiff", "isomp4", "aac", "alac", "adpcm", "caf", "mkv"] }
+rustfft = "6"
+cpal = "0.18"
+# Session bundles (one file holding a session and its audio): stored entries only.
+zip = { version = "9", default-features = false }
 
 # ui
 # 0.37: `default_fonts` is no longer an egui default and the monochrome emoji faces moved behind
@@ -42,7 +68,7 @@ rfd = "0.17"
 pollster = "1"
 
 [workspace.lints.rust]
-unsafe_code = "deny"
+unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 dbg_macro = "warn"

@@ -1,5 +1,5 @@
 //! Notation: MIDI tracks laid out as measures of notes and rests, written as MusicXML
-//! (File › Export › Sibelius, File › Send To › Sibelius) or engraved to SVG (File › Print Score).
+//! (File › Export › MusicXML, File › Send To › Notation Program) or engraved to SVG (File › Print Score).
 //!
 //! Notes are quantized to sixteenths. Each part is a single voice: notes that start together form
 //! a chord, overlapping notes are cut at the next onset, and anything crossing a bar line is split

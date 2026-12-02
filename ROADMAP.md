@@ -37,6 +37,22 @@ ported. The suite is desktop only, pure Rust.
 
 ## Known gaps in what was ported
 
+Found by the first independent test of the real app (mouse and keyboard), unless noted. Most come
+from the upstream revision and were not changed by the port; none is verified against the upstream
+binary.
+
+- **Keyboard in menus:** the menu bar opens with the mouse only (no `Alt`+letter), the arrow keys do
+  not navigate a menu, and `Esc` does not close a menu or most dialogs; a menu can open over a
+  dialog.
+- **Narrow windows:** at 1000 px wide or less the transport buttons are not reachable; at the
+  minimum size (960×600) the Window menu is taller than the screen and its last items cannot be
+  reached.
+- **Small screens:** a saved window size is reused as is; only the default (1440×860) is chosen to
+  fit a 1080p screen.
+- **Names:** a track can be named with spaces only; a name of 200 characters shows a tooltip that
+  covers the editor until the mouse moves; emoji cannot be typed into a name (pasting works).
+- **MIDI editor:** its header is cut at the top; the piano keyboard stays black in the light theme.
+- A black strip without text stays at the top of the window until the mouse moves.
 - The title bar the app draws itself (GNOME on Wayland, where the desktop leaves the frame to the
   app) has text buttons (`-`, `[]`, `x`), not icons.
 - The playhead line in the Edit window has little contrast on the dark theme.

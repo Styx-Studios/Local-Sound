@@ -83,9 +83,9 @@ pub fn specs() -> Vec<CommandSpec> {
                 _ => localsound_audio_io::BitDepth::Int24,
             };
             let fold = fold_down_param(p, "file.bounce_stems")?;
-            crate::io::note_unhosted(e, "file.bounce_stems");
             let files = crate::io::bounce_stems_with(e, &dir, r, &localsound_audio_io::EncodeOptions { format, bit_depth, dither: bool_or(p, "dither", true), bwf: None }, fold)?;
-            Ok(json!({"files": files}))
+            let unhosted = crate::io::note_unhosted(e, "file.bounce_stems");
+            Ok(json!({"files": files, "unhosted_plugins": unhosted}))
         }),
         cmd!(noundo "file.export_midi", "MIDI...", ["File", "Export"], None, "{path, tracks?}", always, |e, p| {
             let path = str_param(p, "path").ok_or_else(|| bad("file.export_midi", "`path` required"))?.to_string();
@@ -112,9 +112,9 @@ pub fn specs() -> Vec<CommandSpec> {
                 let channels = e.session().track(t).map_or(1, |x| x.channels());
                 crate::io::refuse_longer(e.session(), "file.export_clips", &c.name, "export", c.length, crate::io::render_limit(channels))?;
             }
-            crate::io::note_unhosted(e, "file.export_clips");
             let n = crate::io::export_clips(e, &ids, &dir)?;
-            Ok(json!({"written": n, "dir": dir}))
+            let unhosted = crate::io::note_unhosted(e, "file.export_clips");
+            Ok(json!({"written": n, "dir": dir, "unhosted_plugins": unhosted}))
         }),
         cmd!(noundo "file.export_selected_tracks_as_session", "Selected Tracks as New Session...", ["File", "Export"], None, "{path, tracks?, replace?: false}", has_selection, |e, p| {
             let path = str_param(p, "path").ok_or_else(|| bad("file.export_selected_tracks_as_session", "`path` required"))?.to_string();
@@ -275,10 +275,10 @@ fn fold_down_param(p: &Value, id: &str) -> Result<bool> {
 }
 
 fn bounce(e: &mut Engine, p: &Value) -> Result<Value> {
-    crate::io::note_unhosted(e, "file.bounce_mix");
     let job = bounce_job(e, p)?;
     let (path, seconds) = (job.path().to_string_lossy().into_owned(), e.session().sample_rate.seconds(job.range().len()));
     let done = job.run()?;
+    let unhosted = crate::io::note_unhosted(e, "file.bounce_mix");
     Ok(json!({
         "path": path,
         "bytes": done.bytes,
@@ -286,6 +286,7 @@ fn bounce(e: &mut Engine, p: &Value) -> Result<Value> {
         "peak_db": done.peak_db,
         "lufs": done.lufs,
         "true_peak_db": done.true_peak_db,
+        "unhosted_plugins": unhosted,
     }))
 }
 

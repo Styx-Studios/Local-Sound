@@ -92,14 +92,26 @@ pub(crate) fn write_path(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> Res
     std::fs::write(path, bytes).map_err(|err| EngineError::Io(format!("{}: {err}", path.display())))
 }
 
-/// Says so in the session messages when `what` (a command id) rendered a session that keeps
-/// third-party plugins (CLAP, VST3, Audio Units): Local Sound does not host those formats, so an
-/// offline render leaves every one of them out of the result. The render itself still runs.
-pub fn note_unhosted(e: &mut Engine, what: &str) {
-    let n = localsound_mix::instance_specs(e.session()).len();
+/// How many third-party plugin slots (CLAP, VST3, Audio Units inserts and instruments) the
+/// session keeps. Local Sound does not host those formats, so an offline render leaves every one
+/// of them out of the result.
+pub fn unhosted_plugins(e: &Engine) -> usize {
+    localsound_mix::instance_specs(e.session()).len()
+}
+
+/// Records in the session messages that `what` (a command id) rendered while leaving the
+/// third-party plugins out, and returns how many. Call it once the render succeeded, so a failed
+/// command says nothing; put the count in the command's result too, for callers that do not read
+/// the messages.
+pub fn note_unhosted(e: &mut Engine, what: &str) -> usize {
+    let n = unhosted_plugins(e);
     if n > 0 {
-        e.message(format!("{what}: the session keeps {n} third-party plugin{} (CLAP, VST3 or Audio Units), which are not hosted here and are left out of the result", if n == 1 { "" } else { "s" }));
+        e.message(format!(
+            "{what}: the render left out the session's {n} third-party plugin{} (CLAP, VST3 or Audio Units), which are not hosted here",
+            if n == 1 { "" } else { "s" }
+        ));
     }
+    n
 }
 
 /// A bounce of the main mix, or of one bus, over a range, written to its file block by block so no

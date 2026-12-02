@@ -127,16 +127,18 @@ fn a_session_with_third_party_plugins_opens_renders_and_keeps_them_when_saved() 
     let missing = localsound_engine::io::open_session(&mut e, Path::new(&path)).unwrap();
     assert!(missing.is_empty(), "{missing:?}");
     let has = |e: &Engine| {
+        let kept = |i: &localsound_model::Insert| i.plugin == THIRD_PARTY && i.state_bytes().as_deref() == Some(&[0, 0, 0][..]);
         let kick = e.session().track_by_name("Kick").unwrap();
         let keys = e.session().track_by_name("Keys").unwrap();
-        kick.mixer.inserts.iter().flatten().any(|i| i.plugin == THIRD_PARTY) && keys.instrument.as_ref().is_some_and(|i| i.plugin == THIRD_PARTY)
+        kick.mixer.inserts.iter().flatten().any(kept) && keys.instrument.as_ref().is_some_and(kept)
     };
-    assert!(has(&e), "the session keeps the third-party insert and instrument it was saved with");
+    assert!(has(&e), "the session keeps the third-party insert and instrument it was saved with, state included");
 
     // Rendering works with them out of the signal path: no error, and no garbage in the file.
     let out = dir.path("mix.wav");
     let before = e.messages.len();
-    e.execute("file.bounce_mix", &json!({"path": out, "start": 0, "end": 4800, "dither": false})).unwrap();
+    let r = e.execute("file.bounce_mix", &json!({"path": out, "start": 0, "end": 4800, "dither": false})).unwrap();
+    assert_eq!(r["unhosted_plugins"], 2, "the result itself says how many plugins were left out");
     assert!(
         e.messages[before..].iter().any(|m| m.contains("file.bounce_mix") && m.contains("not hosted")),
         "the bounce says the third-party plugins were left out: {:?}",
@@ -145,8 +147,12 @@ fn a_session_with_third_party_plugins_opens_renders_and_keeps_them_when_saved() 
     // With no such plugin in the session, the same command says nothing.
     let mut plain = localsound_engine::demo::demo_engine();
     let before = plain.messages.len();
-    plain.execute("file.bounce_mix", &json!({"path": out, "start": 0, "end": 4800, "dither": false})).unwrap();
-    assert_eq!(plain.messages.len(), before, "no warning without third-party plugins");
+    let r = plain.execute("file.bounce_mix", &json!({"path": out, "start": 0, "end": 4800, "dither": false})).unwrap();
+    assert_eq!((r["unhosted_plugins"].as_u64(), plain.messages.len()), (Some(0), before), "no warning without third-party plugins");
+    // A command that fails says nothing.
+    let before = e.messages.len();
+    assert!(e.execute("file.bounce_mix", &json!({"path": dir.path("nope.flac"), "format": "midi"})).is_err());
+    assert_eq!(e.messages.len(), before, "a refused bounce leaves no warning behind");
     let (_, buf) = localsound_audio_io::decode(&std::fs::read(&out).unwrap(), Some("wav")).unwrap();
     assert!(buf.channels.iter().flatten().all(|x| x.is_finite()), "the bounce has no NaN or infinity");
 

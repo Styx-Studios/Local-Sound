@@ -348,8 +348,9 @@ fn main() -> eframe::Result {
 }
 
 /// A saved window size, or the default when the prefs file holds nonsense (NaN, negative, tiny).
+/// The default fits a 1080p screen with its taskbar and title bar.
 fn sane_window_size([w, h]: [f32; 2]) -> [f32; 2] {
-    if w.is_finite() && h.is_finite() && w >= 960.0 && h >= 600.0 { [w.min(16_384.0), h.min(16_384.0)] } else { [1600.0, 1000.0] }
+    if w.is_finite() && h.is_finite() && w >= 960.0 && h >= 600.0 { [w.min(16_384.0), h.min(16_384.0)] } else { [1440.0, 860.0] }
 }
 
 #[cfg(test)]

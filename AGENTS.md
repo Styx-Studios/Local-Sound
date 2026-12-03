@@ -54,7 +54,7 @@ divergências estão em `UPSTREAM-SYNC.md`.
 - `i18n/locales/` — catálogos TSV da suíte, **vazios**: a interface é só inglês nesta versão (primeiro
   item do `ROADMAP.md`)
 - `packaging/` — Windows (WiX/MSI com associação de `.localsound`), Linux (AppImage/deb/rpm/tar,
-  `mime.xml`), Arch (PKGBUILD), minisign. Os pacotes levam os dois binários.
+  `mime.xml`), Arch (PKGBUILD). Os pacotes levam os dois binários.
 - `scripts/` — `smoke.ps1` (roda o app real pelo canal de controle: abre a demo, toca, salva,
   reabre, tira print, sai; `-Exe <localsound.exe> -Out <pasta>`), `nascer-app.ps1` (do molde),
   `check-mirror.sh`

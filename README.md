@@ -46,8 +46,8 @@ Windows 10/11 (x64): `.msi` installer or portable `.zip`. Linux (x86_64): `.AppI
 `.rpm`, Arch package or `.tar.gz`. All in
 [Releases](https://github.com/Styx-Studios/Local-Sound/releases). macOS is not published.
 
-Each desktop file is signed with [minisign](https://jedisct1.github.io/minisign/), the same key as
-every Local app.
+Each release lists the SHA-256 of every file in `SHA256SUMS.txt`; the in-app updater checks the
+download against it.
 
 ## Network and privacy
 

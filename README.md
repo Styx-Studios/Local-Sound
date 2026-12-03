@@ -52,8 +52,8 @@ every Local app.
 ## Network and privacy
 
 - Your audio and sessions never leave the folders you chose.
-- The app looks for updates on GitHub when it starts (a short check; offline is fine) and when you
-  ask for it in the About window.
+- The app looks for updates on GitHub when it starts (a short check; offline is fine; you can turn
+  it off in Setup › Preferences) and when you choose Help › Check for Updates….
 - No account, analytics or crash reporting.
 
 The control channel and the MCP server listen on `127.0.0.1` only, and exist only when the app is

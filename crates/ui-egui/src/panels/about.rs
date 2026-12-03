@@ -39,6 +39,20 @@ pub(super) fn about(app: &mut SoundApp, ctx: &egui::Context) {
     app.ui.show_about = open;
 }
 
+/// Setup › Preferences: the app's own settings (the audio device lives in Playback Engine, the
+/// look in Appearance).
+pub(super) fn preferences(app: &mut SoundApp, ctx: &egui::Context) {
+    let mut open = app.ui.show_preferences;
+    if !open {
+        return;
+    }
+    egui::Window::new("Preferences").open(&mut open).default_size(vec2(320.0, 120.0)).resizable(false).collapsible(false).show(ctx, |ui| {
+        crate::widgets::checkbox(ui, &mut app.ui.check_updates_at_startup, "Check for updates at startup")
+            .on_hover_text("Off: the app only checks when you choose Help › Check for Updates…");
+    });
+    app.ui.show_preferences = open;
+}
+
 pub(super) fn session_info(app: &mut SoundApp, ctx: &egui::Context) {
     let mut open = app.ui.show_session_info;
     if !open {

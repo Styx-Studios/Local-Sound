@@ -1,6 +1,6 @@
 # Roadmap and status
 
-Local Sound is a port of SoundCraft `v0.17.0` that has not had its first release yet. This page
+Local Sound is a port of SoundCraft `v0.17.0`, first released as 0.1.0. This page
 lists what the port left out on purpose (first), then what is planned next, then what the upstream
 revision has and what it does not.
 

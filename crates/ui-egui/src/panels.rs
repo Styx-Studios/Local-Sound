@@ -14,7 +14,7 @@ mod plugins;
 mod tracks;
 mod transport;
 
-use about::{about, session_info};
+use about::{about, preferences, session_info};
 pub use clips::clip_list;
 pub(crate) use history::undo_history;
 pub(crate) use memory::memory_locations;
@@ -90,5 +90,6 @@ pub fn floating(app: &mut SoundApp, ctx: &egui::Context) {
     plugin_windows(app, ctx);
     crate::mix_window::send_window(app, ctx);
     about(app, ctx);
+    preferences(app, ctx);
     session_info(app, ctx);
 }

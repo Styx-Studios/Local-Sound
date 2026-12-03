@@ -25,6 +25,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, Option<&str>)] = &[
     ("window.session_info", "Session Info", "", None),
     ("window.audio_health", "Session Audio Health", "", None),
     ("window.about", "About Local Sound", "", None),
+    ("window.preferences", "Preferences…", "", None),
     ("window.close", "Close Window", "Window > Close Window", Some("Cmd+W")),
     ("window.hide_floating", "Hide All Floating Windows", "Window > Hide All Floating Windows", Some("Cmd+Ctrl+W")),
     ("window.midi_editor", "MIDI Editor", "Window > MIDI Editor", None),
@@ -285,12 +286,6 @@ pub fn menu_bar(app: &mut SoundApp, ui: &mut egui::Ui) {
         |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
                 ui.menu_button("Local Sound", |ui| {
-                    if ui.button("About Local Sound").clicked() {
-                        app.ui.show_about = true;
-                    }
-                    if ui.button("Check for Updates…").clicked() {
-                        let _ = app.run("app.checkForUpdates", json!({}));
-                    }
                     if ui.button("Session Info").clicked() {
                         app.ui.show_session_info = true;
                     }
@@ -332,6 +327,13 @@ pub fn menu_bar(app: &mut SoundApp, ui: &mut egui::Ui) {
                         }
                     });
                 }
+                ui.menu_button("Help", |ui| {
+                    for (id, label) in HELP_MENU {
+                        if ui.button(*label).clicked() {
+                            let _ = app.run(id, json!({"value": true}));
+                        }
+                    }
+                });
                 let title = format!(
                     "{}{}  —  {}",
                     app.engine.session().name,
@@ -507,6 +509,10 @@ const MENU_WINDOWS: &[(&str, &str)] = &[
     ("Event > MIDI Real-Time Properties", "window.rtp"),
 ];
 
+/// The Help menu, last on the menu bar as in every suite app with a menu bar: (command, label),
+/// About last.
+pub const HELP_MENU: &[(&str, &str)] = &[("app.checkForUpdates", "Check for Updates…"), ("window.about", "About Local Sound")];
+
 /// The shortcut of an engine or window command.
 pub fn shortcut_for(id: &str) -> Option<&'static str> {
     localsound_engine::find_command(id).map_or_else(|| UI_COMMANDS.iter().find(|c| c.0 == id).and_then(|c| c.3), |c| c.shortcut)
@@ -528,6 +534,11 @@ pub fn invoke_menu(app: &mut SoundApp, id: &str, path: &str) {
         && w.starts_with("window.")
     {
         let _ = app.run(w, json!({"value": true}));
+        return;
+    }
+    // The engine's `setup.preferences` only reports settings to agents; from the menu it opens the window.
+    if id == "setup.preferences" {
+        let _ = app.run("window.preferences", json!({"value": true}));
         return;
     }
     if id == "audiosuite.process" {
@@ -623,6 +634,7 @@ pub fn run_ui_command(app: &mut SoundApp, id: &str, p: &Value) -> Option<Result<
             toggle(&mut app.ui.show_audio_health)
         }
         "window.about" => toggle(&mut app.ui.show_about),
+        "window.preferences" => toggle(&mut app.ui.show_preferences),
         "window.midi_editor" => toggle(&mut app.ui.show_midi_editor),
         "window.midi_front" => {
             app.ui.show_midi_editor = true;

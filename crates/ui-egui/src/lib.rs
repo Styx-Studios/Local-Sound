@@ -85,6 +85,10 @@ pub struct UiState {
     pub show_session_info: bool,
     pub show_audio_health: bool,
     pub show_about: bool,
+    /// Setup › Preferences.
+    pub show_preferences: bool,
+    /// Ask GitHub for a newer release when the app starts (Setup › Preferences); on by default.
+    pub check_updates_at_startup: bool,
     pub show_midi_editor: bool,
     pub show_universe: bool,
     pub narrow_mix: bool,
@@ -155,6 +159,8 @@ impl Default for UiState {
             show_session_info: false,
             show_audio_health: false,
             show_about: false,
+            show_preferences: false,
+            check_updates_at_startup: true,
             show_midi_editor: false,
             show_universe: false,
             narrow_mix: false,

@@ -32,6 +32,12 @@ impl SoundApp {
     pub fn set_startup_update_check(&mut self, on: bool) {
         self.updates_rt.startup_check = on;
     }
+
+    /// Whether the app checks for a newer release at launch: the desktop app turned the check on
+    /// and the user left "Check for updates at startup" on in Setup › Preferences.
+    pub fn startup_update_check_active(&self) -> bool {
+        self.updates_rt.startup_check && self.ui.check_updates_at_startup
+    }
 }
 
 pub(crate) fn check(app: &mut SoundApp) {
@@ -39,11 +45,12 @@ pub(crate) fn check(app: &mut SoundApp) {
 }
 
 pub(crate) fn tick(app: &mut SoundApp, ctx: &egui::Context) {
+    let at_start = app.startup_update_check_active();
     let rt = &mut app.updates_rt;
     if std::mem::take(&mut rt.check_requested) {
         rt.updater.check_now(ctx);
         rt.manual_window_open = true;
-    } else if rt.startup_check {
+    } else if at_start {
         rt.updater.check_at_start(ctx);
     }
     rt.updater.tick(ctx);

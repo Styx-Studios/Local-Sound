@@ -47,7 +47,7 @@ jobs:
           for try in 1 2 3 4 5; do
             sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev \
               libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev libfreetype-dev libgl1-mesa-dev libdbus-1-dev \
-              mesa-vulkan-drivers pkg-config fonts-dejavu-core && ok=1 && break
+              mesa-vulkan-drivers pkg-config fonts-dejavu-core libasound2-dev && ok=1 && break
             echo "apt: tentativa $try falhou — repetindo em 20s (blip de mirror do runner)"
             sleep 20
           done
@@ -93,7 +93,7 @@ jobs:
           persist-credentials: false
       - name: Dependências
         run: |
-          pacman -Syu --noconfirm rust clang lld
+          pacman -Syu --noconfirm rust clang lld alsa-lib
       - name: Build --locked
         run: cargo build --locked
       - name: PKGBUILD válido (makepkg --printsrcinfo)

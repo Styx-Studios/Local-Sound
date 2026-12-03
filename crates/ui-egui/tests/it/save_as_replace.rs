@@ -36,3 +36,18 @@ fn saving_over_another_session_takes_the_replace_button() {
     assert_eq!(h.state().engine.path, Some(path.to_string_lossy().into_owned()));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_successful_save_clears_the_error_of_the_failed_one() {
+    let dir = std::env::temp_dir().join(format!("localsound-ui-save-status-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut app = SoundApp::new(localsound_engine::demo::demo_engine(), None, Services::default());
+    // A file where the session folder should be makes the first save fail.
+    std::fs::write(dir.join("Blocked"), b"").unwrap();
+    assert!(app.run("session.save_as", json!({"path": dir.join("Blocked").join("Song.localsound")})).is_err());
+    assert!(!app.ui.status.is_empty());
+    app.run("session.save_as", json!({"path": dir.join("Song").join("Song.localsound")})).unwrap();
+    assert_eq!(app.ui.status, "", "the status line no longer reports the failed save");
+    let _ = std::fs::remove_dir_all(&dir);
+}

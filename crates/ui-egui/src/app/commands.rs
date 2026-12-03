@@ -19,6 +19,10 @@ impl SoundApp {
                 if replacing || (id.starts_with("session.save") && !self.engine.is_dirty()) {
                     self.release_autosave(false);
                 }
+                if replacing || id.starts_with("session.save") {
+                    // An error from an earlier save or open no longer describes this session.
+                    self.ui.status.clear();
+                }
                 if id == "app.quit" {
                     self.quit_requested = true;
                 }

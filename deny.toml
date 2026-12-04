@@ -1,10 +1,16 @@
+# Os trechos entre ">>> comum" e "<<< comum" são a política da suíte: vêm do deny.toml do molde
+# (local-app-template) e o check-workflows.py (dev-notes) acusa edição feita aqui. Exceção que vale para
+# todos muda no molde e propaga com `check-workflows.py --write`; a do app fica fora dos trechos.
+# >>> comum (molde)
 # cargo-deny: a política de dependências da suíte (o CI roda `cargo deny check bans licenses sources
 # advisories`; local: `cargo xtask ci`). Só licenças permissivas no código: copyleft (GPL, AGPL, LGPL)
 # nunca é linkado — ferramenta assim só roda como processo externo.
 
 [graph]
 all-features = true
+# <<< comum
 
+# >>> comum (molde)
 [licenses]
 confidence-threshold = 0.9
 allow = [
@@ -19,8 +25,10 @@ allow = [
     "Unicode-3.0",
     "BSL-1.0",
     "CC0-1.0",
+# <<< comum
 ]
 
+# >>> comum (molde)
 [licenses.private]
 ignore = true
 
@@ -29,6 +37,7 @@ ignore = true
 [[licenses.exceptions]]
 crate = "epaint_default_fonts"
 allow = ["OFL-1.1", "Ubuntu-font-1.0"]
+# <<< comum
 
 # A lista de CAs que o rustls-platform-verifier traz no Linux é dado CDLA-Permissive-2.0 (permissiva).
 [[licenses.exceptions]]
@@ -41,64 +50,83 @@ allow = ["CDLA-Permissive-2.0"]
 [[licenses.exceptions]]
 crate = "symphonia"
 allow = ["MPL-2.0"]
+
 [[licenses.exceptions]]
 crate = "symphonia-bundle-flac"
 allow = ["MPL-2.0"]
+
 [[licenses.exceptions]]
 crate = "symphonia-bundle-mp3"
 allow = ["MPL-2.0"]
+
 [[licenses.exceptions]]
 crate = "symphonia-codec-aac"
 allow = ["MPL-2.0"]
+
 [[licenses.exceptions]]
 crate = "symphonia-codec-adpcm"
 allow = ["MPL-2.0"]
+
 [[licenses.exceptions]]
 crate = "symphonia-codec-alac"
 allow = ["MPL-2.0"]
+
 [[licenses.exceptions]]
 crate = "symphonia-codec-pcm"
 allow = ["MPL-2.0"]
+
 [[licenses.exceptions]]
 crate = "symphonia-codec-vorbis"
 allow = ["MPL-2.0"]
+
 [[licenses.exceptions]]
 crate = "symphonia-common"
 allow = ["MPL-2.0"]
+
 [[licenses.exceptions]]
 crate = "symphonia-core"
 allow = ["MPL-2.0"]
+
 [[licenses.exceptions]]
 crate = "symphonia-format-caf"
 allow = ["MPL-2.0"]
+
 [[licenses.exceptions]]
 crate = "symphonia-format-isomp4"
 allow = ["MPL-2.0"]
+
 [[licenses.exceptions]]
 crate = "symphonia-format-mkv"
 allow = ["MPL-2.0"]
+
 [[licenses.exceptions]]
 crate = "symphonia-format-ogg"
 allow = ["MPL-2.0"]
+
 [[licenses.exceptions]]
 crate = "symphonia-format-riff"
 allow = ["MPL-2.0"]
+
 [[licenses.exceptions]]
 crate = "symphonia-metadata"
 allow = ["MPL-2.0"]
 
+
+# >>> comum (molde)
 [bans]
 multiple-versions = "allow"
 wildcards = "deny"
 allow-wildcard-paths = true
-# Purity lock (audit A-005 of the suite): none of these is compiled into Local Sound. They embed C
-# or assembly (`aws-lc-*` builds C with CMake, `ring` ships C and asm); the suite is pure Rust.
+# Sem C embutido (auditoria A-005): `aws-lc-*` compila C (CMake) e `ring` traz C e assembly; a suíte é
+# Rust puro. O `ring` pode aparecer no Cargo.lock como opção não usada do rustls-webpki.
 deny = [
-    { crate = "aws-lc-sys", reason = "compiles C (CMake); the suite is pure Rust" },
-    { crate = "aws-lc-rs", reason = "pulls aws-lc-sys (C); the suite is pure Rust" },
-    { crate = "ring", reason = "ships C and assembly; the suite is pure Rust" },
+    { crate = "aws-lc-sys" },
+    { crate = "aws-lc-rs" },
+    { crate = "ring" },
+# <<< comum
 ]
 
+# >>> comum (molde)
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
@@ -120,4 +148,5 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant unmaintained; pilha D-Bus do Linux (portal/acessibilidade)" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names unmaintained; pilha D-Bus do Linux (portal/acessibilidade)" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive unmaintained; pilha D-Bus do Linux (portal/acessibilidade)" },
+# <<< comum
 ]

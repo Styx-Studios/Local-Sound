@@ -91,6 +91,7 @@ updater does.
 | `libs/winit` | storytold/winit (fork of winit) | `a517b3846ee8457d84ee4975110bfda6797c44dc` | same |
 | `libs/craft-libs` | the suite's vendored tree (from `Styx-Studios/local-app-template` at `d8fa196`) | per crate | `sync-upstream`; **except** `crates/update` (next line) |
 | `libs/craft-libs/crates/update` | **`local-libs`** (the suite's single source) | `HASHES.update` of the source | out of `sync-upstream`: a permanent fork. Change it in the source and replicate with `scripts/sync.ps1 -Crate update -Mode push`; the copy here is a mirror |
+| `libs/craft-libs/crates/platform` | **`Styx-Studios/local-libs`** (ours since 2026-12-04) | `HASHES.platform` of the source | **out of `sync-upstream`**, like `update`: change it in the source and replicate with `scripts/sync.ps1 -Crate platform -Mode push`; `scripts/check-mirror.sh` fails on an edited copy |
 | `libs/rustls-rustcrypto` | the suite's fork | — | the updater pins it |
 | `assets/craft-fonts` | mirror of `local-libs` | tree checked by `check-mirror` | build input (`CRAFT_FONTS_DIR`); `sync.ps1 -Asset craft-fonts` |
 

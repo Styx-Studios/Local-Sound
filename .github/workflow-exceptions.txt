@@ -19,7 +19,7 @@ subst Local App => Local Sound
                libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev libfreetype-dev libgl1-mesa-dev libdbus-1-dev \
 -              mesa-vulkan-drivers pkg-config fonts-dejavu-core && ok=1 && break
 +              mesa-vulkan-drivers pkg-config fonts-dejavu-core libasound2-dev && ok=1 && break
-             echo "apt: tentativa $try falhou — repetindo em 20s (blip de mirror do runner)"
+             echo "apt: attempt $try failed - retrying in 20s (runner mirror blip)"
 
 @@ ci.yml | ALSA for audio (alsa-sys)
          run: |
@@ -31,4 +31,4 @@ subst Local App => Local Sound
              sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libxcb1-dev libxrandr-dev libxi-dev libxcursor-dev \
 -              libxkbcommon-dev ninja-build && ok=1 && break
 +              libxkbcommon-dev ninja-build pkg-config libasound2-dev && ok=1 && break
-             echo "apt: tentativa $try falhou — repetindo em 20s (blip de mirror do runner)"
+             echo "apt: attempt $try failed - retrying in 20s (runner mirror blip)"

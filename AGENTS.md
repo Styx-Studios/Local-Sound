@@ -1,99 +1,128 @@
 # AGENTS.md — Local Sound
 
-Estação de trabalho de áudio multipista (faixas de áudio e MIDI, mixer, plugins embutidos, partitura),
-Rust puro + egui forkado. É a porta do SoundCraft v0.17.0 para a suíte Local: a base e as
-divergências estão em `UPSTREAM-SYNC.md`.
+Multitrack audio workstation (audio and MIDI tracks, mixer, built-in plugins, score),
+pure Rust + forked egui. It is the port of SoundCraft v0.17.0 to the Local suite: the base and the
+divergences are in `UPSTREAM-SYNC.md`.
 
-## Regras
-- **Dependências:** toda dep que entra/sai/atualiza exige `Cargo.lock` commitado +
-  linha no inventário do repo `Styx-Studios/local-deps` (regra completa em
-  `local-deps/WORKFLOW.md`). PR sem isso não mergea.
-- **Sem fontes git:** nenhuma dependência pode apontar para `git+` (o CI valida; vale para
-  `Cargo.lock` da raiz e o de `libs/craft-libs`). Tudo vem do crates.io (pinado pelo lock) ou de
+## How work reaches `main` (common to every Local app)
+
+This repository is one of the Local apps. The suite-wide rules live in the maintainer's private
+`dev-notes` repository (`AGENTS.md`, `MEMORY.md`, `docs/git-protocol.md`, `docs/planos/padrao-craft.md`).
+**If you are an agent and that repository is not on this machine, stop and ask the maintainer before
+changing anything:** the rules below are the summary, not the whole.
+
+- **Never in the main checkout.** Work in a worktree `<root>/worktree-claude/<repo>-<topic>` on a
+  branch `claude/<topic>`, created from an up-to-date `origin/main`; push the branch. The main
+  checkout stays clean on `main`. Nothing is committed directly to `main`.
+- **Commits:** in Portuguese, one intent per commit, no `Co-Authored-By`. Everything published in the
+  repository (README, ROADMAP, docs, code comments, this file) is in English.
+- **Local gate before every push:** `cargo xtask ci` (format, clippy with `-D warnings`, build, unit
+  and kittest tests, the app's own checks, `cargo deny`, the `local-libs` mirror check). Never
+  `cargo fmt --all`: it reformats the vendored code in `libs/`. Changed `packaging/`? The gate still
+  runs: tests read the `.wxs`, `.desktop` and metainfo files.
+- **Release only through `release.sh`** (`Styx-Studios-Crates/scripts/release.sh <app> <branch> <X.Y.Z>`
+  in `dev-notes`): it merges the green branch, bumps the version, waits for CI on `main` and pushes
+  the tag; GitHub Actions builds and publishes. Never create a tag or a release by hand.
+- **Delivery standard** for code and UI:
+  - a clean-context review of each unit before the next one;
+  - a test that fails without the change for every bug, and a test for every new function;
+    `cargo test` never reads or writes the user's real settings, files or AI connections;
+  - UI: a visual pass in light and dark, at the window's minimum width and at about 1100 px, using
+    mouse **and** keyboard;
+  - accessibility: every new or touched control has a name, the right role and works from the
+    keyboard (visible focus, Tab order, Enter/Space, Esc), with an automatic kittest check on the
+    AccessKit tree;
+  - docs that the change made false (README, ROADMAP, this file) fixed in the same change.
+- **Dependencies:** every added, removed or updated dependency needs the committed `Cargo.lock` and a
+  line in the `Styx-Studios/local-deps` inventory. No git dependencies.
+- **Shared crates** (`craft-update`, `craft-mcp`, `craft-ai-ui`, `craft-icons`, `craft-palette`,
+  `local-ai`, fonts): the copies under `libs/` are mirrors of `Styx-Studios/local-libs` and
+  `Styx-Studios/local-ai`. Change them at the source and sync; `scripts/check-mirror.sh` fails otherwise.
+- **Secrets:** never read, copy or print keys, keystores, passphrases or `.env` files.
+
+## Rules
+- **No git sources:** no dependency may point to `git+` (CI checks this; it applies to the
+  root `Cargo.lock` and the one in `libs/craft-libs`). Everything comes from crates.io (pinned by the lock) or from
   `libs/` (vendored).
-- **egui/winit/craft-libs do fork vendored**, nunca do crates.io; nunca `lab-ui`.
-- **craft-update tem fonte única** (`Styx-Studios/local-libs`): a cópia em `libs/craft-libs/crates/update`
-  é espelho — mudança se faz na fonte e replica com `scripts/sync.ps1 -Mode push`.
-- **Never-crash:** nada de `unwrap`/`expect`/`panic!`/`unreachable!`/`todo!` fora de testes (o clippy
-  barra), `unsafe` proibido. Toda entrada (caminho, arquivo, argumento) é hostil até prova em
-  contrário.
-- **Commit:** mensagem em português, sem Co-Authored-By (o idioma é o do repo: os apps da suíte).
-- **Release:** `cargo xtask version set X.Y.Z` **antes** de toda tag (o binário é quem reporta a versão
-  ao updater) → tag `vX.Y.Z` → o Actions builda e publica. Mínimo local.
-- **Disco:** no workspace do João vale a política de `target/` do dev-notes (`MEMORY.md` §4 — limpa o que
-  está frio ou feito, mantém durante iteração ativa); fora dele, `cargo clean` ao terminar. Builds pesados são do CI.
+- **egui/winit/craft-libs from the vendored fork**, never from crates.io; never `lab-ui`.
+- **craft-update has a single source** (`Styx-Studios/local-libs`): the copy in `libs/craft-libs/crates/update`
+  is a mirror — changes are made at the source and replicated with `scripts/sync.ps1 -Mode push`.
+- **Never-crash:** no `unwrap`/`expect`/`panic!`/`unreachable!`/`todo!` outside tests (clippy
+  blocks them), `unsafe` forbidden. Every input (path, file, argument) is hostile until proven
+  otherwise.
+- **Disk:** on the maintainer's workstation the `target/` policy of `dev-notes` (`MEMORY.md` §4) applies; elsewhere, `cargo clean` when done.
 
-## Estrutura
-- `apps/localsound` — o app: `main.rs` (argumentos de launch, janela, título, a faixa de título
-  quando o desktop deixa a moldura para o app), `config.rs` (preferências `ui.json`), `env.rs`
-  (variáveis `LOCALSOUND_*`, pasta de configuração), `logging.rs` (log em arquivo, com rotação),
-  `control_server.rs` (canal JSON em `127.0.0.1`), `launch_args.rs`, `graphics.rs` (DirectX 12 no
-  Windows), `native_menu.rs` (menu do macOS), `fonts.rs` (craft-fonts), `build.rs` (ícone/VERSIONINFO
-  e fontes)
-- `apps/localsound-cli` — `localsound-cli`: edição headless, conversão, bounce, servidor MCP
-  (`mcp`), controle do app aberto (`--connect PORT`)
-- `crates/` — as crates do app (`localsound-<nome>`), em camadas conferidas pelo `cargo xtask layers`
-  (nada de L0 a L5 depende de egui, eframe, winit ou rfd; a UI é a L6):
-  L0 `time` (amostras, tempo, compassos, grade) e `midi`; L1 `audio-io` (formatos de áudio, picos de
-  forma de onda) e `dsp` (plugins embutidos, FFT, medidores); L2 `model` (o documento da sessão);
-  L3 `mix` (motor de mixagem); L4 `engine` (registro de comandos, undo, edição, import/export,
-  bounce), `score.rs` (partitura: MusicXML e SVG) e `playback` (I/O de dispositivo de áudio);
-  L5 `automation` (servidor MCP e canal de controle); L6 `ui-egui` (janelas Edit e Mix, painéis,
-  diálogos; `control.rs` é o protocolo do canal de controle).
-  Comandos em `crates/engine/src/cmd/*` (id, rótulo, menu, atalho, doc dos parâmetros, `enabled`,
-  `run`), um módulo por área do menu com seu `specs()` em `cmd.rs`; comandos só da UI em
-  `crates/ui-egui/src/menus.rs` (`UI_COMMANDS`). Menus, atalhos, CLI, canal de controle e MCP
-  despacham os mesmos ids; os painéis agem por `engine.execute(id, params)`.
-  A tabela de camadas vive em `xtask/src/layers.rs` (`TABLE`).
-- `contributors/` — créditos do projeto de origem, embutidos no Sobre pelo `build.rs` da UI
-- `libs/` — forks vendored: `craft-libs` (com `crates/update` espelhado do `local-libs` e
-  `crates/ui/src/combo.rs` trazido do upstream; ver `UPSTREAM-SYNC.md`), `egui` 6d518fc, `winit`
+## Structure
+- `apps/localsound` — the app: `main.rs` (launch arguments, window, title, the title strip
+  when the desktop leaves the frame to the app), `config.rs` (`ui.json` preferences), `env.rs`
+  (`LOCALSOUND_*` variables, config folder), `logging.rs` (file log, with rotation),
+  `control_server.rs` (JSON channel on `127.0.0.1`), `launch_args.rs`, `graphics.rs` (DirectX 12 on
+  Windows), `native_menu.rs` (macOS menu), `fonts.rs` (craft-fonts), `build.rs` (icon/VERSIONINFO
+  and fonts)
+- `apps/localsound-cli` — `localsound-cli`: headless editing, conversion, bounce, MCP server
+  (`mcp`), control of the running app (`--connect PORT`)
+- `crates/` — the app's crates (`localsound-<name>`), in layers checked by `cargo xtask layers`
+  (nothing from L0 to L5 depends on egui, eframe, winit or rfd; the UI is L6):
+  L0 `time` (samples, time, bars, grid) and `midi`; L1 `audio-io` (audio formats, waveform
+  peaks) and `dsp` (built-in plugins, FFT, meters); L2 `model` (the session document);
+  L3 `mix` (mixing engine); L4 `engine` (command registry, undo, editing, import/export,
+  bounce), `score.rs` (score: MusicXML and SVG) and `playback` (audio device I/O);
+  L5 `automation` (MCP server and control channel); L6 `ui-egui` (Edit and Mix windows, panels,
+  dialogs; `control.rs` is the control channel protocol).
+  Commands in `crates/engine/src/cmd/*` (id, label, menu, shortcut, parameter docs, `enabled`,
+  `run`), one module per menu area with its `specs()` in `cmd.rs`; UI-only commands in
+  `crates/ui-egui/src/menus.rs` (`UI_COMMANDS`). Menus, shortcuts, CLI, control channel and MCP
+  dispatch the same ids; the panels act through `engine.execute(id, params)`.
+  The layer table lives in `xtask/src/layers.rs` (`TABLE`).
+- `contributors/` — credits of the origin project, embedded in About by the UI's `build.rs`
+- `libs/` — vendored forks: `craft-libs` (with `crates/update` mirrored from `local-libs` and
+  `crates/ui/src/combo.rs` brought from the upstream; see `UPSTREAM-SYNC.md`), `egui` 6d518fc, `winit`
   a517b38, `winprint.rs`, `rustls-rustcrypto`
-- `assets/` — `app-icon/` (mestres `localsound.svg` e `localsound-small.svg`; gerar com
-  `packaging/icons.sh`), `craft-fonts/` vendored (build input `CRAFT_FONTS_DIR`), `ATTRIBUTION.md`
-- `i18n/locales/` — catálogos TSV da suíte, **vazios**: a interface é só inglês nesta versão (primeiro
-  item do `ROADMAP.md`)
-- `packaging/` — Windows (WiX/MSI com associação de `.localsound`), Linux (AppImage/deb/rpm/tar,
-  `mime.xml`), Arch (PKGBUILD). Os pacotes levam os dois binários.
-- `scripts/` — `smoke.ps1` (roda o app real pelo canal de controle: abre a demo, toca, salva,
-  reabre, tira print, sai; `-Exe <localsound.exe> -Out <pasta>`), `nascer-app.ps1` (do molde),
+- `assets/` — `app-icon/` (masters `localsound.svg` and `localsound-small.svg`; generate with
+  `packaging/icons.sh`), vendored `craft-fonts/` (build input `CRAFT_FONTS_DIR`), `ATTRIBUTION.md`
+- `i18n/locales/` — the suite's TSV catalogs, **empty**: the interface is English only in this version (first
+  item of `ROADMAP.md`)
+- `packaging/` — Windows (WiX/MSI with `.localsound` association), Linux (AppImage/deb/rpm/tar,
+  `mime.xml`), Arch (PKGBUILD). The packages carry both binaries.
+- `scripts/` — `smoke.ps1` (runs the real app through the control channel: opens the demo, plays, saves,
+  reopens, takes a screenshot, quits; `-Exe <localsound.exe> -Out <folder>`), `nascer-app.ps1` (from the template),
   `check-mirror.sh`
 - `xtask/` — `ci`, `fmt`, `assets`, `layers`, `version`, `ico`
 
-## Fora desta versão (ROADMAP)
+## Out of this version (ROADMAP)
 
-- **Interface traduzida:** inglês só; os catálogos em `i18n/` estão vazios até o texto da UI passar
-  por eles.
-- **Plugins de terceiros (CLAP, VST3, Audio Units):** as crates de host não foram portadas (FFI com
-  código de terceiros). Uma sessão continua guardando esses inserts e instrumentos pelo id
-  (`clap:`, `vst3:`, `au:`; `localsound_mix::instances::THIRD_PARTY_PREFIXES`), mas nenhum deles
-  resolve para plugin: ficam fora do caminho do sinal, os comandos do mixer recusam o id e o bounce
-  avisa (`unhosted_plugins`).
-- **Faixa de vídeo:** sem importar filme nem decodificar imagem. O modelo mantém `Session::videos`
-  e os comandos `video.*` que só movem clipes; a faixa mostra nome e duração.
-- **Web (wasm32) e ASIO** (baixa o SDK da Steinberg): fora.
-- **Formato:** id de formato lido do app de origem e nosso, gravado o nosso (`UPSTREAM-SYNC.md`).
+- **Translated interface:** English only; the catalogs in `i18n/` are empty until the UI text goes
+  through them.
+- **Third-party plugins (CLAP, VST3, Audio Units):** the host crates were not ported (FFI with
+  third-party code). A session still keeps those inserts and instruments by id
+  (`clap:`, `vst3:`, `au:`; `localsound_mix::instances::THIRD_PARTY_PREFIXES`), but none of them
+  resolves to a plugin: they stay out of the signal path, the mixer commands refuse the id and the bounce
+  warns (`unhosted_plugins`).
+- **Video track:** no movie import and no image decoding. The model keeps `Session::videos`
+  and the `video.*` commands that only move clips; the track shows name and duration.
+- **Web (wasm32) and ASIO** (downloads the Steinberg SDK): out.
+- **Format:** format id read from the origin app and from ours, ours written (`UPSTREAM-SYNC.md`).
 
 ## Build
 ```
 cargo build --locked          # debug
-cargo test --locked           # as fontes vendored entram sempre (.cargo/config.toml), igual ao CI
-cargo xtask ci                # o gate local: o mesmo que o CI (fmt, clippy, build, assets, layers,
-                              # testes, cargo-deny, espelhos do local-libs)
+cargo test --locked           # the vendored fonts are always included (.cargo/config.toml), same as CI
+cargo xtask ci                # the local gate: the same as CI (fmt, clippy, build, assets, layers,
+                              # tests, cargo-deny, local-libs mirrors)
 packaging/windows/package.ps1 # MSI + portable (Windows)
 packaging/linux/package.sh    # AppImage/deb/rpm/tar (Linux)
 ```
 
 ## Assets
-- Nenhum asset de produto proprietário (Adobe e afins). Só trabalho próprio, domínio público/CC0,
-  CC-BY com atribuição, OFL ou permissivo (MIT/Apache).
-- Todo asset tem linha em `assets/ATTRIBUTION.md` no mesmo commit (`cargo xtask assets` valida;
-  `libs/` é árvore vendored e carrega a atribuição de origem).
-- Fontes fora do que o egui embute vivem no craft-fonts (vendored em `assets/craft-fonts`).
+- No proprietary product assets (Adobe and the like). Only own work, public domain/CC0,
+  CC-BY with attribution, OFL or permissive (MIT/Apache).
+- Every asset has a line in `assets/ATTRIBUTION.md` in the same commit (`cargo xtask assets` validates;
+  `libs/` is a vendored tree and carries the origin attribution).
+- Fonts beyond what egui embeds live in craft-fonts (vendored in `assets/craft-fonts`).
 
-## Upstream e a pasta `C:\Dev\storytold`
+## Upstream and the `C:\Dev\storytold` folder
 
-Menções a `storytold/*` em código, comentários, docs e atribuições (NOTICE/ATTRIBUTION) são
-referência histórica e obrigação de licença. **Nada** é lido de `C:\Dev\storytold` em build, teste
-ou release: tudo vem do próprio repo (crates.io pinado pelo lock + `libs/`/`assets/craft-fonts`
-vendored). Essa pasta existe somente como referência local para a skill `sync-upstream`.
+Mentions of `storytold/*` in code, comments, docs and attributions (NOTICE/ATTRIBUTION) are
+historical reference and a license obligation. **Nothing** is read from `C:\Dev\storytold` at build, test
+or release: everything comes from the repo itself (crates.io pinned by the lock + vendored `libs/`/`assets/craft-fonts`).
+That folder exists only as a local reference for the `sync-upstream` skill.

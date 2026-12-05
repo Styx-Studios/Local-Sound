@@ -2602,7 +2602,7 @@ checksum = "11d3d7f243d5c5a8b9bb5d6dd2b1602c0cb0b9db1621bafc7ed66e35ff9fe092"
 
 [[package]]
 name = "localsound"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "clap",
  "craft-desktop-theme",
@@ -2627,7 +2627,7 @@ dependencies = [
 
 [[package]]
 name = "localsound-audio-io"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "log",
  "proptest",
@@ -2639,7 +2639,7 @@ dependencies = [
 
 [[package]]
 name = "localsound-automation"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "clap",
  "localsound-audio-io",
@@ -2652,7 +2652,7 @@ dependencies = [
 
 [[package]]
 name = "localsound-cli"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "clap",
  "clap_complete",
@@ -2669,7 +2669,7 @@ dependencies = [
 
 [[package]]
 name = "localsound-dsp"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "log",
  "proptest",
@@ -2680,7 +2680,7 @@ dependencies = [
 
 [[package]]
 name = "localsound-engine"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "craft-docpath",
  "localsound-audio-io",
@@ -2699,7 +2699,7 @@ dependencies = [
 
 [[package]]
 name = "localsound-midi"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "proptest",
  "serde",
@@ -2709,7 +2709,7 @@ dependencies = [
 
 [[package]]
 name = "localsound-mix"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "localsound-audio-io",
  "localsound-dsp",
@@ -2722,7 +2722,7 @@ dependencies = [
 
 [[package]]
 name = "localsound-model"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "localsound-audio-io",
  "localsound-midi",
@@ -2735,7 +2735,7 @@ dependencies = [
 
 [[package]]
 name = "localsound-playback"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cpal",
  "localsound-audio-io",
@@ -2750,7 +2750,7 @@ dependencies = [
 
 [[package]]
 name = "localsound-time"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "proptest",
  "serde",
@@ -2760,7 +2760,7 @@ dependencies = [
 
 [[package]]
 name = "localsound-ui-egui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "craft-ui",
  "craft-update",
@@ -6338,7 +6338,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde_json",
 ]

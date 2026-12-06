@@ -87,8 +87,8 @@ updater does.
 
 | Tree | Origin | Revision | Sync |
 |---|---|---|---|
-| `libs/egui` | storytold/egui (fork of egui) | `6d518fc799681571963842f95b55a6b68431b15a` | suite's `sync-upstream`; suite patches (bidi, scripting, viewport hooks) |
-| `libs/winit` | storytold/winit (fork of winit) | `a517b3846ee8457d84ee4975110bfda6797c44dc` | same |
+| `libs/egui` | storytold/egui (fork of egui) | `079906a4e03f06680c1e971808416a25827c6685` | suite's `sync-upstream`; suite patches (bidi, scripting, viewport hooks) |
+| `libs/winit` | storytold/winit (fork of winit) | `3fd7ae64762f82a73b78bd24f453f82c4291067d` | same |
 | `libs/craft-libs` | the suite's vendored tree (from `Styx-Studios/local-app-template` at `d8fa196`) | per crate | `sync-upstream`; **except** `crates/update` (next line) |
 | `libs/craft-libs/crates/update` | **`local-libs`** (the suite's single source) | `HASHES.update` of the source | out of `sync-upstream`: a permanent fork. Change it in the source and replicate with `scripts/sync.ps1 -Crate update -Mode push`; the copy here is a mirror |
 | `libs/craft-libs/crates/platform`, `libs/craft-libs/crates/window` | **`Styx-Studios/local-libs`** (ours since 2026-12-04) | `HASHES.platform`, `HASHES.window` of the source | **out of `sync-upstream`**, like `update`: change them in the source and replicate with `scripts/sync.ps1 -Crate <crate> -Mode push`; `scripts/check-mirror.sh` fails on an edited copy |

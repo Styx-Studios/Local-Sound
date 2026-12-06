@@ -79,8 +79,8 @@ changing anything:** the rules below are the summary, not the whole.
   The layer table lives in `xtask/src/layers.rs` (`TABLE`).
 - `contributors/` — credits of the origin project, embedded in About by the UI's `build.rs`
 - `libs/` — vendored forks: `craft-libs` (with `crates/update` mirrored from `local-libs` and
-  `crates/ui/src/combo.rs` brought from the upstream; see `UPSTREAM-SYNC.md`), `egui` 6d518fc, `winit`
-  a517b38, `winprint.rs`, `rustls-rustcrypto`
+  `crates/ui/src/combo.rs` brought from the upstream; see `UPSTREAM-SYNC.md`), `egui` 079906a, `winit`
+  3fd7ae6, `winprint.rs`, `rustls-rustcrypto`
 - `assets/` — `app-icon/` (masters `localsound.svg` and `localsound-small.svg`; generate with
   `packaging/icons.sh`), vendored `craft-fonts/` (build input `CRAFT_FONTS_DIR`), `ATTRIBUTION.md`
 - `i18n/locales/` — the suite's TSV catalogs, **empty**: the interface is English only in this version (first

@@ -26,6 +26,8 @@ craft-window = { path = "libs/craft-libs/crates/window/", features = ["egui"] }
 craft-docpath = { path = "libs/craft-libs/crates/docpath/" }
 # Widgets, icons and theme tokens of the UI (libs/craft-libs/crates/ui).
 craft-ui = { path = "libs/craft-libs/crates/ui/", features = ["serde"] }
+# Test helper: Tab reaches every input widget of a screen (dev-dependency only); source of truth in local-libs.
+craft-a11y = { path = "libs/craft-libs/crates/a11y/" }
 
 # The app's own crates (crates/). No version on a workspace path dependency.
 localsound-time = { path = "crates/time" }

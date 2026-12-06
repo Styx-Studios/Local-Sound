@@ -222,7 +222,8 @@ fn metadata(app: &mut SoundApp, ctx: &egui::Context) {
         ui.separator();
         let mut c = s.comments.clone();
         ui.label("Session comments");
-        if ui.text_edit_multiline(&mut c).changed() {
+        let comments = crate::widgets::named_text_field(ui.text_edit_multiline(&mut c), "Session comments");
+        if comments.changed() {
             app.engine.session_mut().comments = c;
         }
     });

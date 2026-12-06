@@ -819,7 +819,13 @@ pub(crate) fn buttons_enabled(ui: &mut egui::Ui, ok: &str, enter: bool, ready: b
 fn name_field(ui: &mut egui::Ui, name: &mut String) {
     let mut out = egui::TextEdit::singleline(name).show(ui);
     let _ = crate::widgets::named_text_field(out.response.response.clone(), "Name");
-    if !out.response.has_focus() {
+    // The focus is asked for once, when the dialog opens (its field was not drawn the frame before).
+    // Asking every frame would keep Tab inside the field and out of Cancel and OK.
+    let frame = ui.ctx().cumulative_frame_nr();
+    let seen = out.response.id.with("name-field-frame");
+    let last: Option<u64> = ui.data(|d| d.get_temp(seen));
+    ui.data_mut(|d| d.insert_temp(seen, frame));
+    if last.is_none_or(|last| frame > last + 1) {
         out.response.request_focus();
         let all = egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(name.chars().count()));
         out.state.cursor.set_char_range(Some(all));

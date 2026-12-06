@@ -52,6 +52,7 @@ mod side_lists_text;
 mod strip_silence_dialog;
 mod strip_silence_rectangles;
 mod strip_silence_rename;
+mod tab_reach;
 mod toolbar_scroll;
 mod toolbar_tempo;
 mod track_height;

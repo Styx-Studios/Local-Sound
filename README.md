@@ -32,6 +32,19 @@ with the SoundCraft contributors or with Avid; see [Where it comes from](#where-
 What it does **not** do in this version, and why, is the first section of the [roadmap](ROADMAP.md):
 third-party plugins (VST3, CLAP, Audio Units), video tracks with picture, and a translated interface.
 
+### Keyboard only and screen readers
+
+`Tab` and `Shift+Tab` walk every control of each dialog, and `Space` or `Enter` activates the focused one; a test
+walks them on every change, so a control that Tab cannot reach fails the build. Controls announce a name and a
+role to screen readers through AccessKit (UI Automation on Windows, AT-SPI on Linux). We have not yet run the app
+end to end with NVDA, Narrator or Orca: if something reads wrong or cannot be reached, please open an issue.
+
+The exception is the main windows (Edit and Mix) and the tool windows: there `Tab` is the edit shortcut that
+moves to the next clip boundary, as in Pro Tools, so it does not move the keyboard focus to the controls. Every
+command is still reachable from the menus and the command search. Drawing and moving clips, trimming, fades,
+automation points and the other work on the timeline are done with a pointer, and the waveforms and the timeline
+are painted and not announced item by item.
+
 ## Where your work lives
 
 A session is a `.localsound` file (text, with the audio it uses beside it in an `Audio Files/`

@@ -71,7 +71,9 @@ download against it.
 
 The control channel and the MCP server listen on `127.0.0.1` only, and exist only when the app is
 started with `--control`. They have no authentication and the channel can write a screenshot to a
-path you give it: do not start the app that way on a machine other people can reach.
+path you give it: do not start the app that way on a machine other people can reach. A line that is
+not a JSON object closes the connection, so a web page cannot drive the app through a request to
+that port.
 
 The app has no `unsafe` code (`forbid` in the workspace lints), and releases are built by GitHub
 Actions from a tagged commit with locked dependencies checked by `cargo-deny`.

@@ -3,6 +3,11 @@
 //!
 //! Lines are bounded ([`MAX_LINE`]): a longer one is refused and the connection closed, without
 //! buffering the rest. So is the number of connections served at once ([`MAX_CONNECTIONS`]).
+//!
+//! A line that isn't a JSON object ends the connection after one error reply. The channel has no
+//! authentication, so this is what keeps a web page from driving the app: a browser can send a
+//! cross-origin POST to the loopback port, but its request line and headers aren't JSON, and the
+//! JSON in the body is never read.
 
 use localsound_ui_egui::ControlRequest;
 use serde_json::{Value, json};
@@ -103,7 +108,8 @@ fn read_bounded_line(reader: &mut impl BufRead, buf: &mut Vec<u8>, max: usize) -
 }
 
 /// Answer newline-delimited JSON requests for one connection: bound each line, forward it to the UI thread with a 90
-/// s reply deadline, and stop at EOF, invalid UTF-8 or a closed request queue. Bad JSON still gets an error reply.
+/// s reply deadline, and stop at EOF, invalid UTF-8, a closed request queue or the first line that isn't a JSON
+/// object (which gets one error reply; see the module docs).
 fn serve(stream: TcpStream, tx: SyncSender<ControlRequest>, ctx: egui::Context) {
     let Ok(read) = stream.try_clone() else { return };
     let mut out = stream;
@@ -124,6 +130,10 @@ fn serve(stream: TcpStream, tx: SyncSender<ControlRequest>, ctx: egui::Context) 
             continue;
         }
         let reply = match serde_json::from_str::<Value>(line) {
+            Ok(msg) if !msg.is_object() => {
+                let _ = writeln!(out, "{}", json!({"ok": false, "error": "request is not a JSON object; closing the connection"}));
+                break;
+            }
             Ok(msg) => {
                 let id = msg.get("id").cloned().unwrap_or(Value::Null);
                 let method = msg.get("method").and_then(Value::as_str).unwrap_or("").to_string();
@@ -143,7 +153,10 @@ fn serve(stream: TcpStream, tx: SyncSender<ControlRequest>, ctx: egui::Context) 
                     Err(TrySendError::Disconnected(_)) => break,
                 }
             }
-            Err(e) => json!({"ok": false, "error": format!("bad JSON: {e}")}),
+            Err(e) => {
+                let _ = writeln!(out, "{}", json!({"ok": false, "error": format!("bad JSON: {e}; closing the connection")}));
+                break;
+            }
         };
         if writeln!(out, "{reply}").is_err() {
             break;
@@ -212,6 +225,36 @@ mod tests {
             let v: Value = serde_json::from_str(&line).unwrap();
             assert_eq!((v["id"].as_i64(), v["method"].as_str()), (Some(id), Some(method)), "{line}");
         }
+    }
+
+    /// Every line the server sends until it closes the connection.
+    fn replies_until_closed(addr: std::net::SocketAddr, request: &[u8]) -> Vec<String> {
+        let mut c = TcpStream::connect(addr).unwrap();
+        c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        c.write_all(request).unwrap();
+        let mut text = String::new();
+        // A timeout here means the server kept the connection open.
+        c.read_to_string(&mut text).expect("the server closes the connection");
+        text.lines().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn a_web_page_post_runs_nothing() {
+        let addr = serve_echo();
+        // What `fetch("http://127.0.0.1:PORT", {method: "POST", body})` puts on the wire.
+        let post = b"POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\nContent-Length: 25\r\n\r\n{\"id\":1,\"method\":\"ping\"}\n";
+        let replies = replies_until_closed(addr, post);
+        assert_eq!(replies.len(), 1, "one error, then the connection is closed: {replies:?}");
+        assert!(replies[0].contains("bad JSON"), "{replies:?}");
+        assert!(!replies.iter().any(|r| r.contains("\"method\"")), "the body's request must not run: {replies:?}");
+    }
+
+    #[test]
+    fn a_line_that_is_not_an_object_ends_the_connection() {
+        let addr = serve_echo();
+        let replies = replies_until_closed(addr, b"\"ping\"\n{\"id\":1,\"method\":\"ping\"}\n");
+        assert_eq!(replies.len(), 1, "{replies:?}");
+        assert!(replies[0].contains("not a JSON object"), "{replies:?}");
     }
 
     #[test]

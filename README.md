@@ -41,7 +41,7 @@ end to end with NVDA, Narrator or Orca: if something reads wrong or cannot be re
 
 The exception is the main windows (Edit and Mix) and the tool windows: there `Tab` is the edit shortcut that
 moves to the next clip boundary, as in Pro Tools, so it does not move the keyboard focus to the controls. Every
-command is still reachable from the menus and the command search. Drawing and moving clips, trimming, fades,
+command is still reachable by its shortcut and by the command search. Drawing and moving clips, trimming, fades,
 automation points and the other work on the timeline are done with a pointer, and the waveforms and the timeline
 are painted and not announced item by item.
 

@@ -62,6 +62,7 @@ fn windows_resources() {
     res.set_icon("../../assets/app-icon/localsound.ico")
         .set("ProductName", "Local Sound")
         .set("FileDescription", "Local Sound - template of the Local suite")
+        .set("CompanyName", "Styx Studios")
         .set("LegalCopyright", "Copyright (c) the Local Sound authors. MIT OR Apache-2.0.")
         .set("OriginalFilename", "localsound.exe")
         .set("InternalName", "localsound");

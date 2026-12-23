@@ -32,16 +32,19 @@ use localsound_engine::Engine;
 use localsound_ui_egui::{Services, SoundApp, UiState, dialogs};
 use std::sync::Arc;
 
-struct App(
-    SoundApp,
-    Option<&'static logging::AppLogger>,
-    Env,
+/// The app in its window. The fields have names because one of them exists only on macOS, which this
+/// project's checks don't build: a wrong index there would go unseen.
+struct App {
+    sound: SoundApp,
+    logger: Option<&'static logging::AppLogger>,
+    env: Env,
     /// Who draws the window frame (the suite's `craft-window` probe): when the desktop leaves it to the app, `ui` draws the window buttons.
-    craft_window::Frame,
+    frame: craft_window::Frame,
     /// Closes the control channel when the app ends.
-    control_server::Handle,
-    #[cfg(target_os = "macos")] Option<native_menu::NativeMenu>,
-);
+    control: control_server::Handle,
+    #[cfg(target_os = "macos")]
+    menu: Option<native_menu::NativeMenu>,
+}
 
 /// The window buttons, for the desktops that leave the frame to the app (GNOME on Wayland; see
 /// `craft-window`). The rest of the strip drags the window; the DAW's own menu bar follows below.
@@ -91,78 +94,78 @@ impl eframe::App for App {
     /// then handle dropped paths, quit/close requests, window geometry, recent-list persistence and the window title.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // What the realtime audio thread logged is written here, off that thread.
-        if let Some(logger) = self.1 {
+        if let Some(logger) = self.logger {
             logger.report_audio_thread();
         }
         #[cfg(target_os = "macos")]
-        if let Some(menu) = &mut self.3 {
-            menu.process(&mut self.0);
+        if let Some(menu) = &mut self.menu {
+            menu.process(&mut self.sound);
         }
-        self.0.guarded(|app| app.logic(ctx));
+        self.sound.guarded(|app| app.logic(ctx));
         #[cfg(target_os = "macos")]
-        if let Some(menu) = &mut self.3 {
-            menu.sync(&self.0);
+        if let Some(menu) = &mut self.menu {
+            menu.sync(&self.sound);
         }
         // Files dropped on the window: audio on an instrument track or a Sampler window loads
         // the sampler; otherwise sessions open and audio/MIDI import.
-        for f in self.0.take_dropped_files() {
+        for f in self.sound.take_dropped_files() {
             if !f.path().as_os_str().is_empty() {
-                dialogs::open_path(&mut self.0, f.path());
+                dialogs::open_path(&mut self.sound, f.path());
             }
         }
-        if self.0.quit_requested {
+        if self.sound.quit_requested {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        } else if ctx.input(|i| i.viewport().close_requested()) && dialogs::ask_to_save(&mut self.0, "app.quit", &serde_json::json!({})) {
+        } else if ctx.input(|i| i.viewport().close_requested()) && dialogs::ask_to_save(&mut self.sound, "app.quit", &serde_json::json!({})) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         }
         localsound_ui_egui::fit_window_to_screen(ctx);
         let (inner, maximized) = ctx.input(|i| (i.viewport().inner_rect, i.viewport().maximized.unwrap_or(false)));
-        self.0.ui.window_maximized = maximized;
+        self.sound.ui.window_maximized = maximized;
         if let Some(r) = inner.filter(|_| !maximized) {
-            self.0.ui.window_size = (r.size() * ctx.zoom_factor()).round().into();
+            self.sound.ui.window_size = (r.size() * ctx.zoom_factor()).round().into();
         }
-        self.0.ui.ui_scale = self.0.extra.ui_scale;
+        self.sound.ui.ui_scale = self.sound.extra.ui_scale;
         // Saved now rather than at exit: the recent list matters most after a crash.
-        if self.0.take_recent_changed() {
-            save_prefs(&self.2, &self.0.ui);
+        if self.sound.take_recent_changed() {
+            save_prefs(&self.env, &self.sound.ui);
         }
         // With the system menu bar there is no egui bar showing the window and dirty state, so the
         // title carries them; elsewhere the egui menu bar already does.
-        let title = if self.0.native_menu_bar {
+        let title = if self.sound.native_menu_bar {
             format!(
                 "{}{} — Local Sound — {}",
-                self.0.engine.session().name,
-                if self.0.engine.is_dirty() { " *" } else { "" },
-                if self.0.ui.window == localsound_ui_egui::MainWindow::Edit { "Edit" } else { "Mix" }
+                self.sound.engine.session().name,
+                if self.sound.engine.is_dirty() { " *" } else { "" },
+                if self.sound.ui.window == localsound_ui_egui::MainWindow::Edit { "Edit" } else { "Mix" }
             )
         } else {
-            format!("{} — Local Sound", self.0.engine.session().name)
+            format!("{} — Local Sound", self.sound.engine.session().name)
         };
         set_title(ctx, title);
     }
     /// Forward raw input to the shared app hook so scripted gestures and host-key protection behave like the desktop
     /// shell.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
-        self.0.raw_input_hook(ctx, raw);
+        self.sound.raw_input_hook(ctx, raw);
     }
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         // A close here goes through the same guard as any other close request (ask to save).
-        if let craft_window::Frame::App(layout) = &self.3 {
+        if let craft_window::Frame::App(layout) = &self.frame {
             title_strip(ui, layout);
         }
-        self.0.guarded(|app| app.ui(ui));
+        self.sound.guarded(|app| app.ui(ui));
     }
     fn on_exit(&mut self) {
         // First, and here: the system Quit (⌘Q) never comes back to `main`, which closes it too.
-        self.4.close();
-        self.0.close_autosave();
-        save_prefs(&self.2, &self.0.ui);
-        if let Some(logger) = self.1 {
+        self.control.close();
+        self.sound.close_autosave();
+        save_prefs(&self.env, &self.sound.ui);
+        if let Some(logger) = self.logger {
             logger.report_audio_thread();
         }
         // The system Quit (⌘Q) ends the process from inside the event loop, so `run_native` never
         // returns: release the player here.
-        self.0.player = None;
+        self.sound.player = None;
     }
 }
 
@@ -398,15 +401,15 @@ fn main() -> eframe::Result {
                     None
                 }
             };
-            Ok(Box::new(App(
-                app,
+            Ok(Box::new(App {
+                sound: app,
                 logger,
                 env,
                 frame,
-                handle,
+                control: handle,
                 #[cfg(target_os = "macos")]
                 menu,
-            )))
+            }))
         }),
     );
     // Closed already by `on_exit`, unless the window never opened.

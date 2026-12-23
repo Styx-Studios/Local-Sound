@@ -287,15 +287,15 @@ fn the_windows_exit_closes_the_channel() {
     let (control, _requests, port) = open_in(&tmp, short_limits());
     let file = tmp.tokens().file_for_port(port);
     assert!(file.is_file());
-    let mut app = crate::App(
-        localsound_ui_egui::SoundApp::new(localsound_engine::Engine::default(), None, crate::services()),
-        None,
-        crate::env::Env { no_prefs: crate::switch::Switch::On, ..Default::default() },
-        craft_window::Frame::Desktop,
-        control.handle(),
+    let mut app = crate::App {
+        sound: localsound_ui_egui::SoundApp::new(localsound_engine::Engine::default(), None, crate::services()),
+        logger: None,
+        env: crate::env::Env { no_prefs: crate::switch::Switch::On, ..Default::default() },
+        frame: craft_window::Frame::Desktop,
+        control: control.handle(),
         #[cfg(target_os = "macos")]
-        None,
-    );
+        menu: None,
+    };
     eframe::App::on_exit(&mut app);
     assert!(!file.exists(), "the token file is left behind");
     assert!(bind(port).is_ok(), "the port is still open");

@@ -6,28 +6,32 @@ use serde_json::{Value, json};
 use std::ffi::OsString;
 use std::io::Write;
 
-/// Control-channel methods. Every other dotted id is an engine command.
+/// Control-channel methods, all that `localsound_ui_egui::control` dispatches (a test compares the
+/// two). Every other dotted id is an engine command.
+const CONTROL_METHODS: &[&str] = &[
+    "engine.execute",
+    "command",
+    "engine.commands",
+    "engine.parity",
+    "session.inspect",
+    "document.inspect",
+    "ui.inspect",
+    "ui.menu.list",
+    "ui.menu.invoke",
+    "ui.set",
+    "ui.move",
+    "ui.click",
+    "ui.drag",
+    "ui.scroll",
+    "ui.zoom",
+    "ui.key",
+    "ui.text",
+    "ui.screenshot",
+    "app.quit",
+];
+
 fn is_control_method(method: &str) -> bool {
-    matches!(
-        method,
-        "engine.execute"
-            | "command"
-            | "engine.commands"
-            | "engine.parity"
-            | "session.inspect"
-            | "document.inspect"
-            | "ui.inspect"
-            | "ui.menu.list"
-            | "ui.menu.invoke"
-            | "ui.set"
-            | "ui.move"
-            | "ui.click"
-            | "ui.drag"
-            | "ui.key"
-            | "ui.text"
-            | "ui.screenshot"
-            | "app.quit"
-    )
+    CONTROL_METHODS.contains(&method)
 }
 
 /// A command id is shorthand for `engine.execute`. Documented control methods stay methods.
@@ -73,6 +77,11 @@ mod tests {
         assert!(methods.contains(&"engine.execute") && methods.contains(&"app.quit"), "{methods:?}");
         let commands: Vec<_> = methods.into_iter().filter(|method| app_request(method, json!({})).0 != *method).collect();
         assert!(commands.is_empty(), "sent as engine commands: {commands:?}");
+        let mut listed = CONTROL_METHODS.to_vec();
+        let mut dispatched = dispatched();
+        listed.sort_unstable();
+        dispatched.sort_unstable();
+        assert_eq!(listed, dispatched, "the list has a method the channel doesn't know");
     }
 
     #[test]

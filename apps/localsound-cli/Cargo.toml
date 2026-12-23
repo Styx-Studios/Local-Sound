@@ -20,6 +20,8 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+# Reaching a running app: its token and its control channel.
+craft-mcp.workspace = true
 localsound-engine.workspace = true
 localsound-automation.workspace = true
 localsound-audio-io.workspace = true
@@ -31,5 +33,7 @@ clap.workspace = true
 same-file.workspace = true
 
 [dev-dependencies]
+# Token folders of a test's own, never the user's.
+craft-mcp = { workspace = true, features = ["testing"] }
 clap_complete.workspace = true
 clap_mangen.workspace = true

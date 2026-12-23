@@ -53,16 +53,6 @@ fn not_found() -> std::io::Error {
     std::io::Error::from_raw_os_error(2)
 }
 
-/// Exit 1 with the refused-connection message for `port`; the OS's text for the refusal differs by platform.
-#[track_caller]
-fn assert_refused(got: &Invoke, port: u16) {
-    assert_eq!((got.code, got.stdout.as_str()), (1, ""));
-    let prefix = format!("error: cannot reach Local Sound at 127.0.0.1:{port}: ");
-    // The reason depends on the machine: a refused port gives "(os error N)", a dropped one "connection timed out".
-    // Only the prefix is fixed.
-    assert!(got.stderr.starts_with(&prefix) && got.stderr.len() > prefix.len() && got.stderr.ends_with('\n'), "{}", got.stderr);
-}
-
 #[test]
 fn top_level_help_lists_every_subcommand_on_stdout() {
     let long = invoke(&["--help"]);
@@ -158,12 +148,30 @@ fn every_subcommand_has_help_listing_its_arguments() {
         (
             "app",
             "app [OPTIONS] <METHOD> [JSON]",
-            &["--port <P>", "--compact", "<METHOD>", "[JSON]", "[env: LOCALSOUND_CONTROL_PORT", "[default: 7979]"],
+            &[
+                "--port <P>",
+                "--control-token <TOKEN>",
+                "--control-token-file <FILE>",
+                "LOCALSOUND_CONTROL_TOKEN",
+                "--compact",
+                "<METHOD>",
+                "[JSON]",
+                "[env: LOCALSOUND_CONTROL_PORT]",
+                "[default: 7979]",
+            ],
         ),
         (
             "mcp",
             "mcp [OPTIONS]",
-            &["--connect <PORT>", "--demo", "--automation-read-root <DIR>", "--automation-write-root <DIR>", "conflict with --connect"],
+            &[
+                "--connect <PORT>",
+                "--control-token <TOKEN>",
+                "--control-token-file <FILE>",
+                "--demo",
+                "--automation-read-root <DIR>",
+                "--automation-write-root <DIR>",
+                "conflict with --connect",
+            ],
         ),
         ("parity", "parity [OPTIONS]", &["--write <PATH>"]),
         ("plugins", "plugins", &[]),
@@ -385,26 +393,20 @@ fn plugins_lists_one_line_per_plugin() {
     assert!(got.stdout.starts_with("eq_1band             EQ 1-Band              Eq\n"), "{}", got.stdout);
 }
 
+/// (What `app` does once its arguments are right needs a user folder of its own: `connect.rs`.)
 #[test]
-fn app_reports_a_refused_connection_and_checks_arguments_first() {
-    for args in [
-        vec!["app", "--port", "1", "session.inspect"],
-        vec!["app", "--port=1", "session.inspect"],
-        vec!["app", "session.inspect", "--port", "1"],
-        vec!["app", "--port", "1", "session.inspect", "{}"],
-    ] {
-        assert_refused(&invoke(&args), 1);
-    }
+fn app_and_mcp_check_the_port_first() {
     assert_usage_error(
         &invoke(&["app", "--port", "1", "session.inspect", "{bad"]),
         "invalid value '{bad' for '[JSON]': bad JSON: key must be a string at line 1 column 2",
     );
-    for bad in ["abc", "", "70000", ":80", "host:", "host:abc"] {
-        assert_usage_error(
-            &invoke(&["app", "--port", bad, "session.inspect"]),
-            &format!("invalid value '{bad}' for '--port <P>': expected a port, 0-65535, or host:port"),
-        );
-        assert_usage_error(&invoke(&["mcp", "--connect", bad]), &format!("invalid value '{bad}' for '--connect <PORT>': expected a port"));
+    // Only an app on this machine, and never a guess about what stood there: it may be a token.
+    for bad in ["abc", "", "0", "70000", ":80", "host:", "host:abc", "10.0.0.5:7979", "example.com:7979"] {
+        for (args, flag) in [(["app", "--port", bad, "session.inspect"], "--port <P>"), (["mcp", "--demo", "--connect", bad], "--connect <PORT>")] {
+            let got = invoke(&args);
+            assert_usage_error(&got, &format!("invalid value for '{flag}': expected a port, 1-65535, or host:port with a loopback host"));
+            assert!(bad.len() < 6 || !got.stderr.contains(bad), "the value is repeated: {}", got.stderr);
+        }
     }
 }
 

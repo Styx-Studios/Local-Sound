@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use craft_mcp::control_auth::ChannelName;
+use craft_mcp::control_auth::testing::TestTokenDir;
 use localsound_audio_io::{AudioBuffer, BitDepth, EncodeOptions, FileFormat};
 
 /// What one run of the binary produced.
@@ -13,13 +15,16 @@ struct Invoke {
     stderr: String,
 }
 
-/// Runs the binary in `dir` with empty stdin and no control-port variable.
+/// Runs the binary in `dir` with empty stdin, no control-port or token variable, and a user folder of
+/// its own: a token of the user's is never looked for.
 fn invoke(dir: &Path, args: &[&str]) -> Invoke {
     invoke_env(dir, args, None)
 }
 
 fn invoke_env(dir: &Path, args: &[&str], control_port: Option<&str>) -> Invoke {
+    let home = TestTokenDir::new("behaviour").unwrap();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_localsound-cli"));
+    home.isolate(&mut cmd, &ChannelName::new("localsound").unwrap());
     cmd.env("LOCALSOUND_NO_PREFS", "1").env_remove("LOCALSOUND_CONTROL_PORT");
     if let Some(port) = control_port {
         cmd.env("LOCALSOUND_CONTROL_PORT", port);
@@ -446,34 +451,34 @@ fn app_port_comes_from_the_flag_then_the_environment() {
     assert_refused(&invoke_env(&dir, &["app", "--port", "2", "session.inspect"], Some("abc")), 2);
 }
 
+/// Port 7979 is every Local app's default, so without a port named only the file this app wrote for
+/// it is used: there is none here, and nothing is dialed.
 #[test]
 fn app_takes_an_empty_port_variable_as_unset() {
-    if std::net::TcpStream::connect("127.0.0.1:7979").is_ok() {
-        eprintln!("skipped: something listens on 127.0.0.1:7979, the default port");
-        return;
-    }
     let dir = sandbox("app-env-empty");
     for empty in ["", "  "] {
-        assert_refused(&invoke_env(&dir, &["app", "session.inspect"], Some(empty)), 7979);
+        let got = invoke_env(&dir, &["app", "session.inspect"], Some(empty));
+        assert_refused(&got, 7979);
+        assert!(got.stderr.contains("control-7979.token"), "{}", got.stderr);
     }
 }
 
 #[test]
-fn a_bad_port_variable_is_a_usage_error_naming_it() {
+fn a_bad_port_variable_is_a_usage_error_naming_it_and_not_its_value() {
     let dir = sandbox("app-env-bad");
-    for bad in ["abc", "70000", ":80"] {
-        assert_usage_error(
-            &invoke_env(&dir, &["app", "session.inspect"], Some(bad)),
-            &format!("invalid value '{bad}' for 'LOCALSOUND_CONTROL_PORT': expected a port, 0-65535, or host:port"),
-        );
+    for bad in ["abcdef", "70000", ":80808", "10.0.0.5:7979"] {
+        let got = invoke_env(&dir, &["app", "session.inspect"], Some(bad));
+        assert_usage_error(&got, "invalid value for 'LOCALSOUND_CONTROL_PORT': expected a port, 1-65535, or host:port with a loopback host");
+        assert!(!got.stderr.contains(bad), "the value is repeated: {}", got.stderr);
     }
 }
 
 #[test]
 fn app_help_names_the_port_variable() {
-    let got = invoke(&sandbox("app-help"), &["app", "--help"]);
+    let got = invoke_env(&sandbox("app-help"), &["app", "--help"], Some("50494"));
     assert_eq!(got.code, 0, "{}", got.stderr);
-    assert!(got.stdout.contains("[env: LOCALSOUND_CONTROL_PORT=]\n          [default: 7979]\n"), "{}", got.stdout);
+    assert!(!got.stdout.contains("50494"), "the variable's value is shown: {}", got.stdout);
+    assert!(got.stdout.contains("[env: LOCALSOUND_CONTROL_PORT]\n          [default: 7979]\n"), "{}", got.stdout);
 }
 
 // ---- mcp ----
@@ -481,8 +486,14 @@ fn app_help_names_the_port_variable() {
 #[test]
 fn mcp_accepts_its_flags_in_both_spellings_and_exits_cleanly_on_empty_stdin() {
     let dir = sandbox("mcp-ok");
-    for args in [vec!["mcp"], vec!["mcp", "--demo"], vec!["mcp", "--connect", "1"], vec!["mcp", "--connect=1"]] {
+    for args in [vec!["mcp"], vec!["mcp", "--demo"]] {
         assert_silent_success(&invoke(&dir, &args));
+    }
+    // An app that isn't running yet is said on stderr (never stdout), and waited for.
+    for args in [&["mcp", "--connect", "1"][..], &["mcp", "--connect=1"]] {
+        let got = invoke(&dir, args);
+        assert_eq!((got.code, got.stdout.as_str()), (0, ""), "{}", got.stderr);
+        assert!(got.stderr.starts_with("localsound-cli: Local Sound is not reachable at 127.0.0.1:1 yet: "), "{}", got.stderr);
     }
     // A root prints the confinement line to stderr (never stdout).
     for args in [&["mcp", "--automation-read-root", "."][..], &["mcp", "--automation-read-root=."][..]] {

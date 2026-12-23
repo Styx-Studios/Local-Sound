@@ -23,6 +23,8 @@ localsound-automation.workspace = true
 craft-desktop-theme = { workspace = true }
 craft-window = { workspace = true }
 craft-update = { workspace = true }
+# The control channel's token and gate.
+craft-mcp = { workspace = true }
 # Native file dialogs (the open/save/folder pickers the UI's `Services` call).
 rfd = { workspace = true }
 # eframe 0.37: `clipboard` is a separate feature (without it the clipboard is simulated in-process);
@@ -48,6 +50,10 @@ winit = { workspace = true, features = ["wayland-csd-adwaita-notitle"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 muda = { version = "0.21.2", default-features = false }
 objc2 = "0.6"
+
+[dev-dependencies]
+# Token folders of a test's own, never the user's.
+craft-mcp = { workspace = true, features = ["testing"] }
 
 [build-dependencies]
 # Icon + VERSIONINFO for localsound.exe; build.rs only uses it when targeting Windows.

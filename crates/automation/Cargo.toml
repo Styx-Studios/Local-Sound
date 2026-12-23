@@ -9,6 +9,8 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+# The client of a running app's control channel, with its token.
+craft-mcp.workspace = true
 localsound-engine.workspace = true
 localsound-audio-io.workspace = true
 localsound-time.workspace = true

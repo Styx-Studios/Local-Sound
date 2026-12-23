@@ -139,39 +139,132 @@ mod tests {
         let e = parse_args(&["-h", "--bogus"]).err().unwrap();
         assert_eq!((e.kind(), e.exit_code()), (ErrorKind::DisplayHelp, 0));
         let help = e.to_string();
-        for text in ["--demo", "--sample", "--no-audio", "--control <PORT>"] {
+        for text in ["--demo", "--sample", "--no-audio", "--control <PORT>", "--control-token <TOKEN>"] {
             assert!(help.contains(text), "{text}: {help}");
         }
         let help = command().render_help().to_string();
-        assert!(help.contains("[env: LOCALSOUND_CONTROL_PORT"), "{help}");
-        for var in ["LOCALSOUND_CONFIG_DIR", "LOCALSOUND_NO_PREFS", "LOCALSOUND_NO_SYSTEM_FONTS", "LOCALSOUND_WAYLAND", "RUST_LOG"] {
+        assert!(help.contains("[env: LOCALSOUND_CONTROL_PORT]"), "the variable's name, never its value: {help}");
+        for var in [
+            "LOCALSOUND_CONTROL_TOKEN",
+            "LOCALSOUND_CONFIG_DIR",
+            "LOCALSOUND_NO_PREFS",
+            "LOCALSOUND_NO_SYSTEM_FONTS",
+            "LOCALSOUND_WAYLAND",
+            "RUST_LOG",
+        ] {
             assert!(help.contains(&format!("\n  {var} ")), "{var}: {help}");
         }
     }
 
     #[test]
-    fn a_bad_control_port_is_a_usage_error_naming_it() {
-        assert!(usage_error(&["--control", "78787"]).contains("invalid value '78787' for '--control <PORT>'"));
-        assert!(usage_error(&["--control", "nope"]).contains("invalid value 'nope'"));
-        assert!(usage_error(&["--control"]).contains("a value is required for '--control <PORT>'"));
-        assert!(usage_error(&["--control", "--demo"]).contains("a value is required for '--control <PORT>'"));
-        assert!(usage_error(&["--control", "-1"]).contains("invalid value '-1' for '--control <PORT>'"));
-        let remote = usage_error(&["--control", "10.0.0.5:7979"]);
-        assert!(
-            remote.starts_with("error: invalid value '10.0.0.5:7979' for '--control <PORT>'\n\n  tip: the control server listens on 127.0.0.1 only"),
-            "{remote}"
-        );
-        assert!(remote.contains("\nUsage: localsound "), "{remote}");
-        assert!(usage_error(&["--control", "::1:7979"]).contains("invalid value '::1:7979' for '--control <PORT>'"));
+    fn help_and_version_win_over_a_mistake_before_them() {
+        for mistake in [&["--bogus"][..], &["--control", "nope"], &["--control-token", "short"], &["--control-token"], &["--control-token-file", "f"]]
+        {
+            for (flag, kind) in [("--help", ErrorKind::DisplayHelp), ("-V", ErrorKind::DisplayVersion)] {
+                let e = parse_args(&[mistake, &[flag]].concat()).err().unwrap();
+                assert_eq!((e.kind(), e.exit_code()), (kind, 0), "{mistake:?} {flag}");
+            }
+        }
+        // After `--` it is a file.
+        assert!(usage_error(&["--bogus", "--", "--help"]).contains("--bogus"));
     }
 
-    /// The variable may point `localsound-cli app` at another machine: the app then opens without
-    /// a control server.
+    /// What stands in the port's place may be a token given to the wrong flag: the error names the flag
+    /// and what it takes, never the value.
+    #[test]
+    fn a_bad_control_port_is_a_usage_error_naming_the_flag_and_not_the_value() {
+        for bad in ["78787", "nope", "-1", "::1:7979", "10.0.0.5:7979", "[::1]:50494", CHOSEN] {
+            for args in [&["--control", bad][..], &[&format!("--control={bad}")]] {
+                let e = usage_error(args);
+                assert!(e.starts_with("error: invalid value for '--control <PORT>': "), "{e}");
+                assert!(!e.contains(bad), "the value is repeated");
+                assert!(e.contains("\nUsage: localsound "), "{e}");
+            }
+        }
+        assert!(usage_error(&["--control", "nope"]).contains("expected a port, 0-65535, or host:port"));
+        // The control server binds 127.0.0.1, so `[::1]` is another host.
+        for remote in ["10.0.0.5:7979", "[::1]:50494"] {
+            assert!(usage_error(&["--control", remote]).contains("the control server listens on 127.0.0.1 only"), "{remote}");
+        }
+        assert!(usage_error(&["--control"]).contains("a value is required for '--control <PORT>'"));
+        assert!(usage_error(&["--control", "--demo"]).contains("a value is required for '--control <PORT>'"));
+    }
+
+    const CHOSEN: &str = "a-token-the-user-chose-0123456789";
+
+    #[test]
+    fn the_control_token_is_taken_in_both_spellings() {
+        let token = |args: &[&str]| parse_args(args).unwrap().control_token;
+        let chosen = craft_mcp::control_auth::Token::parse(CHOSEN).ok();
+        assert_eq!(token(&["--control", "0", "--control-token", CHOSEN]), chosen);
+        assert_eq!(token(&[&format!("--control-token={CHOSEN}"), "--control", "0"]), chosen);
+        // A token may begin with a dash: it is the value, not an option to complain about.
+        assert!(token(&["--control", "0", "--control-token", "-token-that-begins-with-a-dash"]).is_some());
+        assert_eq!(token(&["--control", "0"]), None);
+    }
+
+    #[test]
+    fn a_control_token_that_cannot_be_used_is_a_usage_error_without_it() {
+        for bad in ["bad-value", "bad\nvalue-with-a-control-character", "--bad-value-like-a-flag"] {
+            let e = usage_error(&["--control", "0", "--control-token", bad]);
+            assert!(e.contains("--control-token"), "{e}");
+            assert!(!e.contains(bad) && !e.contains("bad-value"), "the value is repeated");
+        }
+        let twice = usage_error(&["--control", "0", "--control-token", CHOSEN, "--control-token", CHOSEN]);
+        assert!(twice.contains("'--control-token <TOKEN>' cannot be used multiple times") && !twice.contains(CHOSEN), "{twice}");
+        // Without a channel there is nothing the token could protect.
+        let alone = usage_error(&["--control-token", CHOSEN]);
+        assert!(alone.contains("--control-token needs --control") && !alone.contains(CHOSEN), "{alone}");
+    }
+
+    /// The token file is the client's option: the app says which are its own.
+    #[test]
+    fn the_token_file_option_is_the_clients() {
+        for args in [&["--control-token-file", CHOSEN][..], &[&format!("--control-token-file={CHOSEN}")]] {
+            let e = usage_error(args);
+            for says in ["--control-token-file", "localsound-cli", "--control-token or LOCALSOUND_CONTROL_TOKEN"] {
+                assert!(e.contains(says), "{e}");
+            }
+            assert!(!e.contains(CHOSEN), "the value is repeated");
+        }
+    }
+
+    /// Text that isn't valid Unicode may be a token too: refused without being repeated. (A file name
+    /// is kept as it is.)
+    #[test]
+    fn an_option_that_is_not_text_is_refused_without_its_value() {
+        for (before, prefix) in [(Some("--control-token"), ""), (Some("--control"), ""), (None, "--control-token="), (None, "--control-tokn=")] {
+            let args = before.into_iter().map(OsString::from).chain([not_text(&format!("{prefix}{CHOSEN}"))]);
+            let Err(e) = parse(command().mut_args(|a| a.env(None::<&str>)), args) else { panic!("parsed") };
+            assert_eq!(e.exit_code(), 2, "{before:?} {prefix}");
+            assert!(!e.to_string().contains(CHOSEN), "the value is repeated");
+        }
+        // An option whose name isn't text.
+        let Err(e) = parse(command().mut_args(|a| a.env(None::<&str>)), [not_text(&format!("--{CHOSEN}"))]) else { panic!("parsed") };
+        assert!(!e.to_string().contains(CHOSEN), "the value is repeated");
+        assert!(e.to_string().contains("argument 1 is not valid Unicode text"), "{e}");
+    }
+
+    /// `text` followed by what is not valid Unicode.
+    fn not_text(text: &str) -> OsString {
+        #[cfg(windows)]
+        {
+            use std::os::windows::ffi::OsStringExt as _;
+            OsString::from_wide(&text.encode_utf16().chain([0xd800]).collect::<Vec<_>>())
+        }
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::ffi::OsStringExt as _;
+            OsString::from_vec([text.as_bytes(), &[0xff]].concat())
+        }
+    }
+
+    /// The variable may be exported for something else: the app then opens without a control server.
     #[test]
     fn another_host_is_ignored_only_from_the_variable() {
         let remote = || ControlTarget { host: Some("10.0.0.5".to_owned()), port: 7979 };
         assert_eq!(control_port(Some(remote()), Some(ValueSource::EnvVariable)), Ok(None));
-        assert_eq!(control_port(Some(remote()), Some(ValueSource::CommandLine)), Err(RemoteHost(remote())));
+        assert_eq!(control_port(Some(remote()), Some(ValueSource::CommandLine)), Err(RemoteHost));
         let local = ControlTarget { host: None, port: 7979 };
         assert_eq!(control_port(Some(local), Some(ValueSource::EnvVariable)), Ok(Some(7979)));
         assert_eq!(control_port(None, None), Ok(None));
@@ -185,17 +278,28 @@ mod tests {
         }
     }
 
-    /// The control server binds 127.0.0.1, so `[::1]` is another host.
-    #[test]
-    fn an_ipv6_loopback_host_is_not_loopback() {
-        assert!(usage_error(&["--control", "[::1]:50494"]).contains("invalid value '[::1]:50494' for '--control <PORT>'"));
-    }
-
     #[test]
     fn unknown_flags_and_repeats_are_usage_errors() {
         assert!(usage_error(&["--bogus"]).contains("unexpected argument '--bogus'"));
         assert!(usage_error(&["-x"]).contains("unexpected argument '-x'"));
         assert!(usage_error(&["--demo", "--demo"]).contains("cannot be used multiple times"));
+    }
+
+    /// Only the name of an unknown option is said, in every spelling: its value may be a token.
+    #[test]
+    fn an_unknown_flag_is_named_without_its_value() {
+        let inline = |option: &str| format!("{option}={CHOSEN}");
+        for (args, named) in [
+            (&[inline("--control-tokn").as_str()][..], "'--control-tokn'"),
+            (&["--control-tokn", CHOSEN], "'--control-tokn'"),
+            (&[inline("--Control-Token").as_str()], "'--Control-Token'"),
+            (&[inline("-control-token").as_str()], "'-c"),
+            (&["-control-token", CHOSEN], "'-c"),
+        ] {
+            let e = usage_error(args);
+            assert!(e.contains(&format!("unexpected argument {named}")), "{e}");
+            assert!(!e.contains(CHOSEN), "the value is repeated");
+        }
     }
 
     #[test]

@@ -262,73 +262,52 @@ mod tests {
         assert!(h.call("nope", json!({})).is_err());
     }
 
-    #[test]
-    fn remote_reports_unreachable() {
-        let mut r = Remote::new(&ControlTarget { host: Some("127.0.0.1".into()), port: 1 });
-        let e = r.request("session.inspect", json!({})).unwrap_err();
-        assert!(matches!(e, RemoteError::Unreachable { .. }), "{e:?}");
-        assert!(e.to_string().starts_with("cannot reach Local Sound at 127.0.0.1:1: "), "{e}");
-    }
-
-    #[test]
-    fn remote_resolves_hostnames() {
+    /// One connection of a stand-in app, given up after 20 s: `answer` gets the request it reads.
+    fn one_request(answer: impl FnOnce(Value) -> Value + Send + 'static) -> (String, std::thread::JoinHandle<()>) {
+        use std::io::{BufRead, BufReader, Write};
+        use std::time::{Duration, Instant};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let mut r = Remote::new(&ControlTarget { host: Some("localhost".into()), port });
-        assert!(r.connection().is_ok());
-    }
-
-    /// Fake app: accepts one connection per entry in `replies`, counts the request line it reads,
-    /// then either drops the connection (`false`) or answers ok (`true`).
-    fn fake_app(replies: Vec<bool>) -> (ControlTarget, Arc<std::sync::atomic::AtomicUsize>) {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = ControlTarget { host: None, port: listener.local_addr().unwrap().port() };
-        let seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let counter = seen.clone();
-        std::thread::spawn(move || {
-            for answer in replies {
-                let Ok((mut sock, _)) = listener.accept() else { return };
-                let mut line = String::new();
-                if BufReader::new(sock.try_clone().unwrap()).read_line(&mut line).unwrap_or(0) > 0 {
-                    counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                    if answer {
-                        let _ = writeln!(sock, "{}", json!({"id": 1, "ok": true, "result": {"done": true}}));
-                    }
+        listener.set_nonblocking(true).unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let app = std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(20);
+            let mut sock = loop {
+                match listener.accept() {
+                    Ok((sock, _)) => break sock,
+                    Err(e) => assert!(e.kind() == std::io::ErrorKind::WouldBlock && Instant::now() < deadline, "nobody called: {e}"),
                 }
-            }
+                std::thread::sleep(Duration::from_millis(5));
+            };
+            sock.set_nonblocking(false).unwrap();
+            sock.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+            let mut line = String::new();
+            BufReader::new(sock.try_clone().unwrap()).read_line(&mut line).unwrap();
+            writeln!(sock, "{}", answer(serde_json::from_str(&line).unwrap())).unwrap();
         });
-        (addr, seen)
+        (addr, app)
     }
 
     #[test]
-    fn remote_does_not_repeat_a_mutation_after_a_lost_reply() {
-        let (addr, seen) = fake_app(vec![false, true]);
-        let mut r = Remote::new(&addr);
-        let err = r.call("engine.execute", json!({"command": "track.new"})).unwrap_err();
-        assert!(err.contains("may or may not have been executed"), "{err}");
-        assert_eq!(seen.load(std::sync::atomic::Ordering::SeqCst), 1);
-    }
-
-    #[test]
-    fn remote_retries_a_read_after_a_lost_reply() {
-        let (addr, seen) = fake_app(vec![false, true]);
-        let mut r = Remote::new(&addr);
-        assert!(r.call("session.inspect", json!({})).is_ok());
-        assert_eq!(seen.load(std::sync::atomic::Ordering::SeqCst), 2);
+    fn a_remote_app_answers_through_the_suites_client() {
+        let (addr, app) = one_request(|req| json!({"id": req["id"], "ok": true, "result": {"method": req["method"], "params": req["params"]}}));
+        let mut r = Remote(craft_mcp::remote::Remote::connect(&addr).unwrap());
+        assert!(r.has_ui());
+        assert_eq!(r.describe(), format!("Local Sound app at {addr}"));
+        assert_eq!(r.call("ui.inspect", json!({"a": 1})), Ok(json!({"method": "ui.inspect", "params": {"a": 1}})));
+        app.join().unwrap();
     }
 
     #[test]
     fn remote_returns_an_app_error_unchanged() {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = ControlTarget { host: None, port: listener.local_addr().unwrap().port() };
-        std::thread::spawn(move || {
-            let Ok((mut sock, _)) = listener.accept() else { return };
-            let mut line = String::new();
-            let _ = BufReader::new(sock.try_clone().unwrap()).read_line(&mut line);
-            let _ = writeln!(sock, "{}", json!({"id": 1, "ok": false, "error": "transport.locate: nothing to reset"}));
-        });
-        let mut r = Remote::new(&addr);
-        let err = r.call("engine.execute", json!({"command": "transport.locate"})).unwrap_err();
-        assert_eq!(err, "transport.locate: nothing to reset");
+        let (addr, app) = one_request(|req| json!({"id": req["id"], "ok": false, "error": "transport.locate: nothing to reset"}));
+        let mut r = Remote(craft_mcp::remote::Remote::connect(&addr).unwrap());
+        assert_eq!(r.call("engine.execute", json!({"command": "transport.locate"})).unwrap_err(), "transport.locate: nothing to reset");
+        app.join().unwrap();
+    }
+
+    /// The channel, the token's variable and its folder carry the app's own name.
+    #[test]
+    fn the_channel_is_localsounds() {
+        assert_eq!(channel_name().unwrap().env_var(), "LOCALSOUND_CONTROL_TOKEN");
     }
 }

@@ -1144,6 +1144,14 @@ name = "craft-docpath"
 version = "0.1.0"
 
 [[package]]
+name = "craft-mcp"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.3",
+ "serde_json",
+]
+
+[[package]]
 name = "craft-platform"
 version = "0.1.0"
 dependencies = [
@@ -2772,6 +2780,7 @@ version = "0.2.7"
 dependencies = [
  "clap",
  "craft-desktop-theme",
+ "craft-mcp",
  "craft-update",
  "craft-window",
  "eframe",
@@ -2808,6 +2817,7 @@ name = "localsound-automation"
 version = "0.2.7"
 dependencies = [
  "clap",
+ "craft-mcp",
  "localsound-audio-io",
  "localsound-engine",
  "localsound-time",
@@ -2823,6 +2833,7 @@ dependencies = [
  "clap",
  "clap_complete",
  "clap_mangen",
+ "craft-mcp",
  "localsound-audio-io",
  "localsound-automation",
  "localsound-dsp",

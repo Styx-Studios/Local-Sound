@@ -22,6 +22,8 @@ repository = "https://github.com/Styx-Studios/Local-Sound"
 craft-desktop-theme = { path = "libs/craft-libs/crates/desktop-theme/" }
 craft-update = { version = "=0.1.0", path = "libs/craft-libs/crates/update/", features = ["egui", "icons"] }
 craft-window = { path = "libs/craft-libs/crates/window/", features = ["egui"] }
+# The control channel's token, gate and client; source of truth in local-libs.
+craft-mcp = { path = "libs/craft-libs/crates/mcp/" }
 # Which file paths stored in a session may be opened (engine I/O).
 craft-docpath = { path = "libs/craft-libs/crates/docpath/" }
 # Widgets, icons and theme tokens of the UI (libs/craft-libs/crates/ui).

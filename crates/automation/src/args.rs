@@ -163,6 +163,47 @@ mod tests {
         }
     }
 
+    /// A client reaches an app on this machine only, and an app never listens on port 0.
+    #[test]
+    fn a_client_target_is_a_loopback_port() {
+        for good in ["7979", " 7979 ", "127.0.0.1:7979", "localhost:7979", "[::1]:7979"] {
+            assert!(client_target(good).is_ok_and(|t| t.port == 7979), "{good:?}");
+        }
+        for bad in ["", "x", "0", "127.0.0.1:0", "78787", ":7979", "10.0.0.5:7979", "example.com:7979", "::1:7979"] {
+            assert_eq!(client_target(bad), Err(NotAnApp), "{bad:?}");
+        }
+    }
+
+    /// The token flags as a client declares them.
+    #[derive(clap::Parser)]
+    struct Client {
+        #[command(flatten)]
+        token: ClientTokenArgs,
+    }
+
+    #[test]
+    fn the_token_flags_become_the_suites() {
+        use clap::Parser as _;
+        let flags = |args: &[&str]| Client::try_parse_from([&["t"], args].concat()).map_err(|e| e.to_string())?.token.flags();
+        assert!(!flags(&[]).unwrap().chosen());
+        for args in [
+            &["--control-token", "a-token-the-user-chose"][..],
+            &["--control-token=a-token-the-user-chose"],
+            &["--control-token", "-token-that-begins-with-a-dash"],
+            &["--control-token-file", "token.txt"],
+        ] {
+            assert!(flags(args).unwrap().chosen(), "{args:?}");
+        }
+        for args in [
+            &["--control-token", "bad-value"][..],
+            &["--control-token-file="],
+            &["--control-token", "bad-value", "--control-token-file", "bad-value"],
+        ] {
+            let e = flags(args).unwrap_err();
+            assert!(e.contains("--control-token") && !e.contains("bad-value"), "{e}");
+        }
+    }
+
     /// A command with one port flag backed by a variable no test sets.
     fn port_command() -> Command {
         Command::new("t").arg(Arg::new("port").long("port").env("LOCALSOUND_TEST_UNSET_PORT").value_parser(control_target))
@@ -178,6 +219,33 @@ mod tests {
         // As the error from the variable would read: the flag is not among the arguments.
         let var = name_env_vars(e, &cmd, &[]);
         assert_eq!(var.get(ContextKind::InvalidArg), Some(&ContextValue::String("LOCALSOUND_TEST_UNSET_PORT".into())));
+    }
+
+    /// What was typed for a port or a token is never repeated, whichever way it came; what was typed
+    /// elsewhere is.
+    #[test]
+    fn usage_error_hides_what_may_be_a_token() {
+        let mut cmd = port_command().arg(Arg::new("rate").long("rate").value_parser(clap::value_parser!(u8)));
+        let mut refuse = |given: &[&str], args: &[&str]| {
+            let e = cmd.try_get_matches_from_mut([&["t"], given].concat()).unwrap_err();
+            let args: Vec<OsString> = args.iter().map(OsString::from).collect();
+            let shown = usage_error(e, &mut cmd, &args);
+            assert_eq!(shown.exit_code(), 2);
+            shown.to_string()
+        };
+        let flag = refuse(&["--port", "secret"], &["--port", "secret"]);
+        assert!(flag.starts_with("error: invalid value for '--port <port>': expected a port, 0-65535, or host:port\n\nUsage: t"), "{flag}");
+        assert!(flag.ends_with("\n\nFor more information, try '--help'.\n"), "{flag}");
+        // As the error from the variable would read: the flag is not among the arguments.
+        let var = refuse(&["--port=secret"], &[]);
+        assert!(var.starts_with("error: invalid value for 'LOCALSOUND_TEST_UNSET_PORT': expected"), "{var}");
+        let unknown = refuse(&["--prot=secret"], &["--prot=secret"]);
+        assert!(unknown.starts_with("error: unexpected argument '--prot' found"), "{unknown}");
+        for said in [flag, var, unknown] {
+            assert!(!said.contains("secret"), "{said}");
+        }
+        let rate = refuse(&["--rate", "fast"], &["--rate", "fast"]);
+        assert!(rate.starts_with("error: invalid value 'fast' for '--rate <rate>'"), "{rate}");
     }
 
     #[test]

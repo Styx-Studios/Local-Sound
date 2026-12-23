@@ -254,6 +254,54 @@ fn the_token_file_lives_as_long_as_the_channel() {
     drop(control);
 }
 
+/// The token file goes while the port is still held: nobody can take the port and be sent the token
+/// that a client reads in the file. Closed over and over, with another thread waiting for the port.
+#[test]
+fn the_token_file_is_gone_before_the_port_is_free() {
+    let tmp = TestTokenDir::new("order").unwrap();
+    for _ in 0..30 {
+        let (control, _requests, port) = open_in(&tmp, short_limits());
+        let file = tmp.tokens().file_for_port(port);
+        let (looking, started) = sync_channel(0);
+        let next = std::thread::spawn(move || {
+            looking.send(()).unwrap();
+            let deadline = Instant::now() + WAIT;
+            while Instant::now() < deadline {
+                if let Ok(_mine) = TcpListener::bind(("127.0.0.1", port)) {
+                    return Some(file.exists());
+                }
+            }
+            None
+        });
+        started.recv().unwrap();
+        drop(control);
+        assert_eq!(next.join().unwrap(), Some(false), "the port was free (`None`: never) with the token still in its file");
+    }
+}
+
+/// The system Quit ends the process from inside the event loop, so `main` never drops its [`Control`]:
+/// the window's `on_exit` closes the channel. (No window and no audio: `on_exit` needs neither.)
+#[test]
+fn the_windows_exit_closes_the_channel() {
+    let tmp = TestTokenDir::new("on-exit").unwrap();
+    let (control, _requests, port) = open_in(&tmp, short_limits());
+    let file = tmp.tokens().file_for_port(port);
+    assert!(file.is_file());
+    let mut app = crate::App(
+        localsound_ui_egui::SoundApp::new(localsound_engine::Engine::default(), None, crate::services()),
+        None,
+        crate::env::Env { no_prefs: crate::switch::Switch::On, ..Default::default() },
+        craft_window::Frame::Desktop,
+        control.handle(),
+        #[cfg(target_os = "macos")]
+        None,
+    );
+    eframe::App::on_exit(&mut app);
+    assert!(!file.exists(), "the token file is left behind");
+    assert!(bind(port).is_ok(), "the port is still open");
+    drop(control);
+}
+
 #[test]
 fn a_taken_port_is_not_opened() {
     let held = TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -408,6 +456,37 @@ fn a_program_started_meanwhile_does_not_hold_the_connection_open() {
     assert!(waited < Duration::from_secs(4), "the client saw the close only after {waited:?}");
 }
 
+/// The same for a program started during the handshake, which has a copy of the connection the server
+/// can't avoid: the server ends the connection itself, not just its own handle.
+#[cfg(windows)]
+#[test]
+fn a_program_started_before_the_token_does_not_hold_the_connection_open() {
+    use std::process::Stdio;
+    let tmp = TestTokenDir::new("inherit-early").unwrap();
+    let (_control, requests, port) = open_in(&tmp, short_limits());
+    let _window = Window::answering(requests);
+    let mut client = BufReader::new(dial(port, b""));
+    client.get_ref().set_read_timeout(Some(Duration::from_secs(8))).unwrap();
+    // Taken by the server, and waiting for its token.
+    std::thread::sleep(Duration::from_millis(300));
+    let mut program = long_lived().stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+    client.get_mut().write_all(format!("{}\n{RUN}\n", auth_for(port, &tmp)).as_bytes()).unwrap();
+    assert_eq!(reply(&mut client), authenticated());
+    assert_eq!(reply(&mut client)["id"], 2);
+    // Nothing more to ask: the server has no reason to refuse, and closes.
+    client.get_ref().shutdown(Shutdown::Write).unwrap();
+    let t0 = Instant::now();
+    let mut text = String::new();
+    let read = client.read_to_string(&mut text);
+    let waited = t0.elapsed();
+    let alive = program.try_wait().unwrap().is_none();
+    drop(program.stdin.take());
+    program.wait().unwrap();
+    assert!(alive, "the program had ended: nothing was tested");
+    assert!(read.is_ok() && text.is_empty(), "{read:?} {text}");
+    assert!(waited < Duration::from_secs(4), "the client saw the close only after {waited:?}");
+}
+
 /// The same for an app that closes: the program it started runs on, and the client sees the end of
 /// the connection when the app ends. (This test binary again is the app; its program echoes the
 /// test's pipe, so it is alive while the client looks and ends with the test, also a failed one.)
@@ -479,6 +558,19 @@ fn a_full_queue_refuses_and_a_closed_one_ends_the_connection() {
     assert_eq!(late, json!({"ok": false, "error": "timeout"}));
     drop(requests);
     assert_eq!(ask(&tx, &OnceLock::new(), "fourth".into(), json!({}), WAIT), None);
+}
+
+/// A request the app lets go of without an answer (it is closing) is not one it was too slow for.
+#[test]
+fn a_dropped_request_is_not_a_timeout() {
+    let (tx, requests) = sync_channel(1);
+    let app = std::thread::spawn(move || {
+        drop(requests.recv_timeout(WAIT).unwrap());
+        requests
+    });
+    let reply = ask(&tx, &OnceLock::new(), "ui.inspect".into(), json!({}), WAIT).unwrap();
+    assert_eq!(reply, json!({"ok": false, "error": "the app dropped the request"}));
+    drop(app.join().unwrap());
 }
 
 /// The suite's bridge gives a reply up after 90 s: the server says `timeout` before that, so the

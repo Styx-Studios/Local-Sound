@@ -347,6 +347,12 @@ mod tests {
         assert!(var.starts_with("error: invalid value for 'LOCALSOUND_TEST_UNSET_PORT': expected"), "{var}");
         let unknown = refuse(&["--prot=secret"], &["--prot=secret"]);
         assert!(unknown.starts_with("error: unexpected argument '--prot' found"), "{unknown}");
+        // Stuck to the name in one argument; the tip says how it is given when the option exists.
+        for stuck in ["--port secret", "--port:secret", "--port\tsecret", "--port\nsecret"] {
+            let e = refuse(&[stuck], &[stuck]);
+            assert!(e.starts_with("error: unexpected argument '--port' found\n\n  tip: '--port' takes its value"), "{e}");
+            assert!(!e.contains("secret"), "{e}");
+        }
         for said in [flag, var, unknown] {
             assert!(!said.contains("secret"), "{said}");
         }

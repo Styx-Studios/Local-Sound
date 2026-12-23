@@ -246,7 +246,9 @@ mod tests {
     /// The token file is the client's option: the app says which are its own.
     #[test]
     fn the_token_file_option_is_the_clients() {
-        for args in [&["--control-token-file", CHOSEN][..], &[&format!("--control-token-file={CHOSEN}")]] {
+        for args in
+            [&["--control-token-file", CHOSEN][..], &[&format!("--control-token-file={CHOSEN}")], &[&format!("--control-token-file {CHOSEN}")]]
+        {
             let e = usage_error(args);
             for says in ["--control-token-file", "localsound-cli", "--control-token or LOCALSOUND_CONTROL_TOKEN"] {
                 assert!(e.contains(says), "{e}");
@@ -321,6 +323,13 @@ mod tests {
             (&[inline("--Control-Token").as_str()], "'--Control-Token'"),
             (&[inline("-control-token").as_str()], "'-c"),
             (&["-control-token", CHOSEN], "'-c"),
+            // Stuck to the name in one argument.
+            (&[&format!("--control-token {CHOSEN}")], "'--control-token'"),
+            (&[&format!("--control-token:{CHOSEN}")], "'--control-token'"),
+            (&[&format!("--control-token\t{CHOSEN}")], "'--control-token'"),
+            (&[&format!("--control-token\r\n{CHOSEN}")], "'--control-token'"),
+            (&[&format!("--control-token{CHOSEN}")], "'--control-token'"),
+            (&[&format!("-control-token {CHOSEN}")], "'-c'"),
         ] {
             let e = usage_error(args);
             assert!(e.contains(&format!("unexpected argument {named}")), "{e}");

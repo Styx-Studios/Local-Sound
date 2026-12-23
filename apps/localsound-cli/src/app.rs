@@ -57,6 +57,24 @@ pub(crate) fn app(args: &AppArgs, variable: Option<OsString>, out: &mut dyn Writ
 mod tests {
     use super::*;
 
+    /// Every method the app's control channel dispatches, read from its source: the interface is not
+    /// a dependency of this crate.
+    fn dispatched() -> Vec<&'static str> {
+        let src = include_str!("../../../crates/ui-egui/src/control.rs");
+        let arms = src.split_once("match req.method.as_str() {\n").unwrap().1.split_once("\n        other => ").unwrap().0;
+        // The arms of that `match`, and not of the ones inside them, by their indentation.
+        let patterns = arms.lines().filter(|line| line.starts_with("        \"")).map(|line| line.split_once("=>").unwrap().0);
+        patterns.flat_map(|pattern| pattern.split('"').skip(1).step_by(2)).collect()
+    }
+
+    #[test]
+    fn every_method_of_the_channel_is_sent_as_one() {
+        let methods = dispatched();
+        assert!(methods.contains(&"engine.execute") && methods.contains(&"app.quit"), "{methods:?}");
+        let commands: Vec<_> = methods.into_iter().filter(|method| app_request(method, json!({})).0 != *method).collect();
+        assert!(commands.is_empty(), "sent as engine commands: {commands:?}");
+    }
+
     #[test]
     fn command_ids_are_execute_shorthand_and_control_methods_stay_methods() {
         let (m, p) = app_request("engine.history", json!({}));

@@ -239,12 +239,14 @@ fn missing_and_extra_positionals_are_usage_errors() {
         &["run", "b"],
         &["commands", "bounce", "b"],
         &["describe", "file.bounce_mix", "b"],
-        &["app", "--port", "1", "session.inspect", "{}", "b"],
-        &["mcp", "b"],
         &["parity", "b"],
         &["plugins", "b"],
     ] {
         assert_usage_error(&invoke(args), "unexpected argument 'b' found");
+    }
+    // Where a token is taken, it may be one whose flag was forgotten.
+    for args in [&["app", "--port", "1", "session.inspect", "{}", "b"][..], &["mcp", "b"]] {
+        assert_usage_error(&invoke(args), "unexpected argument, not shown because it may be a token");
     }
 }
 

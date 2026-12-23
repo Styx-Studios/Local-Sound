@@ -356,6 +356,10 @@ fn an_unknown_option_is_named_without_its_value() {
     let option = format!("--control-token={CHOSEN}");
     let mistyped = format!("--control-tokn={CHOSEN}");
     let one_dash = format!("-control-token={CHOSEN}");
+    // One argument, as a shell or an MCP client's `args` list makes of a quoted pair.
+    let [space, colon, tab, line, nothing, dash_space] =
+        [("-", " "), ("-", ":"), ("-", "\t"), ("-", "\n"), ("-", ""), ("", " ")].map(|(dash, by)| format!("-{dash}control-token{by}{CHOSEN}"));
+    let file = format!("--control-token-file {CHOSEN}");
     for (args, named) in [
         (&[option.as_str()][..], "'--control-token'"),
         (&["info", "a.wav", &option], "'--control-token'"),
@@ -373,10 +377,80 @@ fn an_unknown_option_is_named_without_its_value() {
         // After `--` it is an argument too many, which clap shows whole.
         (&["plugins", "--", &option], "'--control-token'"),
         (&["app", "ui.inspect", "{}", "--", &option], "'--control-token'"),
+        (&["mcp", "--connect", "1", &space], "'--control-token'"),
+        (&["mcp", "--connect", "1", &colon], "'--control-token'"),
+        (&["mcp", "--connect", "1", &tab], "'--control-token'"),
+        (&["mcp", "--connect", "1", &line], "'--control-token'"),
+        (&["mcp", "--connect", "1", &nothing], "'--control-token'"),
+        (&["mcp", "--connect", "1", &file], "'--control-token-file'"),
+        (&["mcp", "--connect", "1", &dash_space], "'-c'"),
+        (&["app", "--port", "1", &space, "ui.inspect"], "'--control-token'"),
+        (&["app", "--port", "1", &colon, "ui.inspect"], "'--control-token'"),
+        (&["app", "--port", "1", &dash_space, "ui.inspect"], "'-c'"),
+        (&["plugins", "--", &space], "'--control-token'"),
+        // No subcommand to show the help of: the error, still without the value.
+        (&[&space, "--help"], "'--control-token'"),
     ] {
         let got = Running::start(&mut cli(&tmp, &[], args)).ends("");
         assert!(!got.stderr.contains(CHOSEN), "`{}` repeated the value", args[0]);
         assert_eq!((got.code, got.stdout.as_str()), (Some(2), ""), "`{}`", args[0]);
         assert!(got.stderr.contains(&format!("unexpected argument {named}")), "`{}` doesn't name the option: {}", args[0], got.stderr);
     }
+}
+
+/// The flag forgotten before the token: an argument too many is not repeated where a token is taken.
+#[test]
+fn an_argument_too_many_is_not_repeated_beside_a_token() {
+    let tmp = TestTokenDir::new("forgotten").unwrap();
+    for args in [&["mcp", "--connect", "1", CHOSEN][..], &["app", "--port", "1", "ui.inspect", "{}", CHOSEN]] {
+        let got = Running::start(&mut cli(&tmp, &[], args)).ends("");
+        assert!(!got.stderr.contains(CHOSEN), "`{}` repeated it", args[0]);
+        assert_eq!((got.code, got.stdout.as_str()), (Some(2), ""), "{}", got.stderr);
+        assert!(got.stderr.starts_with("error: unexpected argument") && got.stderr.contains("--control-token"), "{}", got.stderr);
+    }
+}
+
+/// Seen before anything is dialed: the command line is wrong, not the app.
+#[test]
+fn a_bad_token_in_a_flag_is_a_usage_error() {
+    let tmp = TestTokenDir::new("bad-flag").unwrap();
+    for command in [&["mcp", "--connect", "1"][..], &["app", "ui.inspect", "--port", "1"]] {
+        for (args, says) in [
+            (&["--control-token", "bad-value"][..], "error: --control-token: the control token must have"),
+            (&["--control-token", "--bad-value"], "error: --control-token needs a value"),
+            (&["--control-token="], "error: --control-token: the control token is empty"),
+            (&["--control-token-file="], "error: --control-token-file needs a file"),
+        ] {
+            let got = Running::start(&mut cli(&tmp, &[], &[command, args].concat())).ends("");
+            assert!(!got.stderr.contains("bad-value"), "the value is repeated");
+            assert_eq!((got.code, got.stdout.as_str()), (Some(2), ""), "{}", got.stderr);
+            assert!(got.stderr.starts_with(says) && got.stderr.contains("\nUsage: "), "{}", got.stderr);
+        }
+        // The help was asked for, not a token spelled like it.
+        for help in ["--help", "-h"] {
+            let got = Running::start(&mut cli(&tmp, &[], &[command, &["--control-token", help]].concat())).ends("");
+            assert_eq!((got.code, got.stderr.as_str()), (Some(0), ""), "{help}");
+            assert!(got.stdout.contains(&format!("Usage: localsound-cli {}", command[0])), "{}", got.stdout);
+        }
+    }
+}
+
+/// `localsound_cli::run` is as if the variable were not set, whatever the environment holds, also for
+/// the calls made later by a server that waits for the app. (This test binary again runs it, with the
+/// variable that `main` would have taken away.)
+#[test]
+fn run_ignores_the_variable_of_the_environment() {
+    const RUN: &str = "LOCALSOUND_TEST_RUN";
+    if let Ok(port) = std::env::var(RUN) {
+        std::process::exit(localsound_cli::run(["mcp", "--connect", &port], &mut std::io::stdout(), &mut std::io::stderr()));
+    }
+    let tmp = TestTokenDir::new("run").unwrap();
+    let app = StandIn::with_chosen();
+    let mut cmd = Command::new(std::env::current_exe().unwrap());
+    tmp.isolate(&mut cmd, &channel());
+    cmd.env_remove(PORT).env(TOKEN, CHOSEN).env(RUN, &app.port).current_dir(tmp.path());
+    let got = Running::start(cmd.args(["--exact", "connect::run_ignores_the_variable_of_the_environment", "--nocapture"])).ends(&inspect());
+    assert!(got.stderr.contains("will retry on each call"), "{}", got.stderr);
+    assert_eq!(app.methods(), Vec::<String>::new(), "the variable's token was sent");
+    assert!(got.stdout.contains("no control token"), "{}", got.stdout);
 }

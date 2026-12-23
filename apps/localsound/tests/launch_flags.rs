@@ -130,19 +130,29 @@ fn a_taken_port_is_said_once_on_standard_error_and_once_in_the_log() {
 }
 
 /// An option the app doesn't know stops it before the channel and the window. Only its name is said,
-/// in either form: the value may be a token.
+/// however the value is stuck to it: that may be a token.
 #[test]
 fn an_unknown_option_stops_the_app_naming_only_the_option() {
     let (_held, port) = held_port();
-    let inline = format!("--control-tokn={CHOSEN}");
+    let stuck = |option: &str, by: &str| [format!("{option}{by}{CHOSEN}")];
+    let options = [
+        (stuck("--control-tokn", "=").to_vec(), "--control-tokn"),
+        (vec!["--control-tokn".into(), CHOSEN.into()], "--control-tokn"),
+        // One argument, as a shell or a client's `args` list makes of a quoted pair.
+        (stuck("--control-token", " ").to_vec(), "--control-token"),
+        (stuck("--control-token", ":").to_vec(), "--control-token"),
+        (stuck("--control-token", "\t").to_vec(), "--control-token"),
+        (stuck("--control-token", "\n").to_vec(), "--control-token"),
+        (stuck("-control-token", " ").to_vec(), "-c"),
+    ];
     let (by_flag, by_variable) = (["--control", port.as_str()], [(PORT, port.as_str())]);
     for (before, env) in [(&by_flag[..], &[][..]), (&[], &by_variable)] {
-        for option in [&[inline.as_str()][..], &["--control-tokn", CHOSEN]] {
+        for (option, named) in &options {
             let tmp = TestTokenDir::new("unknown").unwrap();
-            let (stderr, log) = fails_with_log(&tmp, &mut app(&tmp, env, &[before, option].concat()));
+            let (stderr, log) = fails_with_log(&tmp, app(&tmp, env, before).args(option));
             for said in [&stderr, &log] {
                 assert!(!said.contains(CHOSEN), "the value is repeated");
-                assert_eq!(said.matches("unexpected argument '--control-tokn' found").count(), 1, "{said}");
+                assert_eq!(said.matches(&format!("unexpected argument '{named}' found")).count(), 1, "{said}");
                 assert!(!said.contains("failed to bind"), "{said}");
             }
         }

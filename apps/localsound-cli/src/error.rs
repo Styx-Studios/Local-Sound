@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 
 use localsound_audio_io::AudioError;
-use localsound_automation::RemoteError;
 use localsound_engine::EngineError;
 use localsound_engine::file_access::RootError;
 
@@ -30,8 +29,12 @@ pub(crate) enum CliError {
     /// text.
     #[error("{}: the path is not valid Unicode", .0.display())]
     NotUnicode(PathBuf),
-    #[error(transparent)]
-    Remote(#[from] RemoteError),
+    /// The app at `addr` was not reached, or didn't take the token. Never repeats one.
+    #[error("cannot reach Local Sound at {addr}: {why}")]
+    Unreachable { addr: String, why: String },
+    /// The app's reply to a request it refused, or how the connection was lost.
+    #[error("{0}")]
+    App(String),
     #[error(transparent)]
     Roots(#[from] RootError),
     #[error(transparent)]

@@ -10,10 +10,12 @@ use std::sync::OnceLock;
 
 use clap::builder::NonEmptyStringValueParser;
 use clap::error::ErrorKind;
+use clap::parser::ValueSource;
 use clap::{ArgAction, Args, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
+use craft_mcp::control_auth::{TOKEN_FILE_FLAG, TOKEN_FLAG};
 use localsound_audio_io::FileFormat;
 use localsound_automation::ControlTarget;
-use localsound_automation::args::{AutomationArgs, ControlClientArgs, blank_env_is_unset, control_target, long_version, name_env_vars};
+use localsound_automation::args::{AutomationArgs, ClientTokenArgs, ControlClientArgs, blank_env_is_unset, client_target, long_version, usage_error};
 use serde_json::{Value, json};
 
 /// Help text that names the extensions `list` gives, built once from
@@ -185,10 +187,19 @@ pub(crate) struct DescribeArgs {
 ///
 /// A dotted engine command id is shorthand for engine.execute; the control methods
 /// (session.inspect, ui.screenshot, …) stay methods. Prints the reply as JSON.
+///
+/// The app answers only to its control token: --control-token's or --control-token-file's, else the one
+/// in LOCALSOUND_CONTROL_TOKEN, else the one the app wrote for the port in your user folder. A token you
+/// chose is only sent to a port you named: 7979 is the default port of every Local app.
 #[derive(Args)]
 pub(crate) struct AppArgs {
     #[command(flatten)]
     pub(crate) control: ControlClientArgs,
+    #[command(flatten)]
+    pub(crate) token: ClientTokenArgs,
+    /// Whether the port was given, by `--port` or its variable, rather than the default ([`parse`]).
+    #[arg(skip)]
+    pub(crate) port_named: bool,
     /// A control method or engine command id
     #[arg(value_parser = NonEmptyStringValueParser::new())]
     pub(crate) method: String,
@@ -206,12 +217,18 @@ pub(crate) struct AppArgs {
 /// write (save, bounce, export) to those folders, links followed. Each root flag may be given more
 /// than once, a path inside any of its folders being allowed, and a kind left out grants none of
 /// its access. The roots confine the in-process server, so they, like --demo, conflict with --connect.
+///
+/// The running app that --connect names answers only to its control token: --control-token's or
+/// --control-token-file's, else the one in LOCALSOUND_CONTROL_TOKEN, else the one the app wrote for the
+/// port in your user folder. The app may start later: until then every call fails with the reason.
 #[derive(Args)]
 pub(crate) struct McpArgs {
-    /// Serve a running app's control channel at this port or host:port instead of an in-process
+    /// Serve a running app's control channel at this port, or host:port with a loopback host, instead of an in-process
     /// engine; conflicts with --demo, which starts only that engine
-    #[arg(long, value_name = "PORT", value_parser = control_target, conflicts_with_all = ["demo", "automation_read_root", "automation_write_root"])]
+    #[arg(long, value_name = "PORT", value_parser = client_target, conflicts_with_all = ["demo", "automation_read_root", "automation_write_root"])]
     pub(crate) connect: Option<ControlTarget>,
+    #[command(flatten)]
+    pub(crate) token: ClientTokenArgs,
     /// Start the in-process engine from the demo session
     #[arg(long)]
     pub(crate) demo: bool,
@@ -248,6 +265,17 @@ impl Command {
             | Self::Parity(_)
             | Self::Plugins => Ok(()),
         }
+    }
+
+    /// A token flag goes with the port it is for: a chosen token is never sent to one nobody named
+    /// (7979 is the default port of every app of the suite), and an in-process engine has no channel.
+    fn check_token(&self) -> Result<(), String> {
+        let needs = match self {
+            Self::App(a) if a.token.chosen() && !a.port_named => "--port P: a chosen token goes only to the port given",
+            Self::Mcp(a) if a.token.chosen() && a.connect.is_none() => "--connect PORT: an in-process engine has no control channel",
+            _ => return Ok(()),
+        };
+        Err(format!("{TOKEN_FLAG} and {TOKEN_FILE_FLAG} need {needs}"))
     }
 }
 
@@ -335,13 +363,6 @@ pub(crate) enum OutputError {
     ReplacesScript { output: &'static str, path: PathBuf },
     #[error("--bounce and --save both name {}, so the save would replace the bounce: choose another file for one of them", .0.display())]
     SameOutputs(PathBuf),
-}
-
-impl OutputError {
-    /// Two arguments that may not name one file: clap's conflict kind.
-    fn into_clap(self, cmd: &mut clap::Command) -> clap::Error {
-        cmd.error(ErrorKind::ArgumentConflict, self)
-    }
 }
 
 /// The bit depths `convert` writes. `32` is the same as `32f`.
@@ -435,26 +456,33 @@ fn cmd_spec(s: &str) -> Result<CmdSpec, ValueError> {
 /// empty, and a bad value from one is a usage error naming the variable. A bare `--help` or `-h`
 /// is help even after a mistake on the same line (`run --bounce --help`): clap reports the mistake
 /// first. An output that would replace an input is refused here too
-/// ([`Command::check_outputs`]), so nothing has run when it is reported.
+/// ([`Command::check_outputs`]), and so is a token for no app in particular
+/// ([`Command::check_token`]), so nothing has run when it is reported. No error repeats what may be a
+/// token ([`usage_error`]).
 pub(crate) fn parse(args: &[OsString]) -> Result<Cli, clap::Error> {
     let mut cmd = Cli::command().mut_subcommands(|sub| sub.mut_args(blank_env_is_unset));
     let argv = std::iter::once(OsString::from("localsound-cli")).chain(args.iter().cloned());
     let matches = match cmd.try_get_matches_from_mut(argv) {
         Err(e) if e.kind() != ErrorKind::DisplayHelp => {
             let Some(flag) = args.iter().take_while(|a| *a != "--").find(|a| *a == "--help" || *a == "-h") else {
-                return Err(name_env_vars(e, &cmd, args));
+                return Err(usage_error(e, &mut cmd, args));
             };
             let help = [OsString::from("localsound-cli"), args.first().cloned().unwrap_or_default(), flag.clone()];
             return Err(cmd.try_get_matches_from_mut(help).err().unwrap_or(e));
         }
         matches => matches?,
     };
-    let cli = Cli::from_arg_matches(&matches)?;
-    if let Err(e) = cli.command.check_outputs() {
-        return Err(match matches.subcommand_name().and_then(|name| cmd.find_subcommand_mut(name)) {
-            Some(sub) => e.into_clap(sub),
-            None => e.into_clap(&mut cmd),
-        });
+    let mut cli = Cli::from_arg_matches(&matches)?;
+    if let (Command::App(a), Some((_, m))) = (&mut cli.command, matches.subcommand()) {
+        a.port_named = m.value_source("port").is_some_and(|source| source != ValueSource::DefaultValue);
     }
-    Ok(cli)
+    let (kind, why) = match (cli.command.check_outputs(), cli.command.check_token()) {
+        (Err(e), _) => (ErrorKind::ArgumentConflict, e.to_string()),
+        (_, Err(e)) => (ErrorKind::MissingRequiredArgument, e),
+        (Ok(()), Ok(())) => return Ok(cli),
+    };
+    Err(match matches.subcommand_name().and_then(|name| cmd.find_subcommand_mut(name)) {
+        Some(sub) => sub.error(kind, why),
+        None => cmd.error(kind, why),
+    })
 }

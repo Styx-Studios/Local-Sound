@@ -6,6 +6,7 @@
 mod output;
 
 mod app;
+mod app_target;
 mod args;
 mod catalog;
 mod convert;
@@ -36,7 +37,20 @@ pub fn command() -> clap::Command {
 /// Run the CLI on its arguments (without the program name), writing results to `out` and
 /// diagnostics to `err`. Returns the process exit code: 0 on success, 1 on failure, 2 for a usage
 /// error. Help and the version go to `out`, exit 0.
+///
+/// As if LOCALSOUND_CONTROL_TOKEN were not set, whatever the environment holds: see
+/// [`run_with_token_variable`].
 pub fn run<I, T>(args: I, out: &mut dyn Write, err: &mut dyn Write) -> i32
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString>,
+{
+    run_with_token_variable(args, None, out, err)
+}
+
+/// [`run`] with the value of LOCALSOUND_CONTROL_TOKEN, which `main` takes out of the environment before
+/// anything else, so no program started from here inherits it.
+pub fn run_with_token_variable<I, T>(args: I, variable: Option<OsString>, out: &mut dyn Write, err: &mut dyn Write) -> i32
 where
     I: IntoIterator<Item = T>,
     T: Into<OsString>,
@@ -51,7 +65,7 @@ where
             return e.exit_code();
         }
     };
-    match dispatch(cli.command, out, err) {
+    match dispatch(cli.command, variable, out, err) {
         Ok(()) => 0,
         Err(e) => {
             outln!(err, "error: {e}");
@@ -60,7 +74,7 @@ where
     }
 }
 
-fn dispatch(command: Command, out: &mut dyn Write, err: &mut dyn Write) -> Result<(), CliError> {
+fn dispatch(command: Command, variable: Option<OsString>, out: &mut dyn Write, err: &mut dyn Write) -> Result<(), CliError> {
     match command {
         Command::Info(a) => info(&a, out, err)?,
         Command::Convert(a) => convert(&a, out)?,
@@ -68,8 +82,8 @@ fn dispatch(command: Command, out: &mut dyn Write, err: &mut dyn Write) -> Resul
         Command::Script(a) => script(&a, out, err)?,
         Command::Commands(a) => commands(&a, out),
         Command::Describe(a) => describe(&a, out)?,
-        Command::App(a) => app(&a, out)?,
-        Command::Mcp(a) => mcp(&a, err)?,
+        Command::App(a) => app(&a, variable, out)?,
+        Command::Mcp(a) => mcp(&a, variable, err)?,
         Command::Parity(a) => parity(&a, out)?,
         Command::Plugins => {
             for p in localsound_dsp::plugins() {

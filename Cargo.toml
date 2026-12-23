@@ -82,7 +82,9 @@ winit = { version = "0.30", default-features = false, features = ["x11"] }
 rfd = "0.17"
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# `deny`, not `forbid`: each `main` takes the control token's variable out of the environment, the only
+# exception.
+unsafe_code = "deny"
 
 [workspace.lints.clippy]
 dbg_macro = "warn"

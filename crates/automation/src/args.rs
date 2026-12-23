@@ -3,7 +3,8 @@
 //! variable.
 //!
 //! Parse with [`blank_env_is_unset`] applied to the arguments, so an empty variable counts as unset,
-//! and pass a parse error through [`name_env_vars`], so a bad value names the variable it came from.
+//! and pass a parse error through [`usage_error`], so a bad value names the variable it came from and
+//! nothing that may be a token is repeated.
 //! [`conflict`] reports two arguments that can't go together, each named as it was given, for a
 //! conflict that depends on the mode, which clap's `conflicts_with` can't express.
 
@@ -15,14 +16,45 @@ use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::parser::ValueSource;
 use clap::{Arg, ArgAction, ArgMatches, Args, Command};
 
+use craft_mcp::control_auth::{ClientTokenFlags, TOKEN_FILE_FLAG, TOKEN_FLAG};
+
 use crate::ControlTarget;
 
 /// The running app a client calls (`localsound-cli app`).
 #[derive(Args)]
 pub struct ControlClientArgs {
-    /// The app's control port or host:port
-    #[arg(long, value_name = "P", env = "LOCALSOUND_CONTROL_PORT", default_value = "7979", value_parser = control_target)]
+    /// The app's control port, or host:port with a loopback host
+    #[arg(long, value_name = "P", env = "LOCALSOUND_CONTROL_PORT", hide_env_values = true, default_value = "7979", value_parser = client_target)]
     pub port: ControlTarget,
+}
+
+/// The token a client sends to the app it calls. The variable is not declared here: `main` takes it out
+/// of the environment before anything else, and clap would show its value in the help.
+#[derive(Args)]
+pub struct ClientTokenArgs {
+    /// The app's control token, when one was chosen for it. Other programs can read a command line:
+    /// prefer LOCALSOUND_CONTROL_TOKEN or a file. Without any of them, the file the app wrote for the
+    /// port is used
+    // allow_hyphen_values: a token that begins with a dash is a token, not an unknown option to print.
+    #[arg(long, value_name = "TOKEN", allow_hyphen_values = true, conflicts_with = "control_token_file")]
+    pub control_token: Option<String>,
+    /// A file holding the app's control token
+    #[arg(long, value_name = "FILE")]
+    pub control_token_file: Option<String>,
+}
+
+impl ClientTokenArgs {
+    /// The suite's reading of the two flags. The error never repeats a token.
+    pub fn flags(&self) -> Result<ClientTokenFlags, String> {
+        let given = [(TOKEN_FLAG, &self.control_token), (TOKEN_FILE_FLAG, &self.control_token_file)];
+        let args = given.into_iter().filter_map(|(flag, value)| Some([flag.to_owned(), value.clone()?])).flatten().collect();
+        ClientTokenFlags::take(args).map(|(flags, _)| flags)
+    }
+
+    /// Whether either flag was given.
+    pub fn chosen(&self) -> bool {
+        self.control_token.is_some() || self.control_token_file.is_some()
+    }
 }
 
 /// The control server the desktop app starts. The same variable as [`ControlClientArgs`], so one
@@ -32,8 +64,21 @@ pub struct ControlServerArgs {
     /// Start the localhost JSON-lines control server on this port (0 picks a free port and prints
     /// it)
     // allow_negative_numbers makes `--control -1` a bad port rather than an unexpected argument.
-    #[arg(long, value_name = "PORT", env = "LOCALSOUND_CONTROL_PORT", value_parser = control_target, allow_negative_numbers = true)]
+    #[arg(
+        long,
+        value_name = "PORT",
+        env = "LOCALSOUND_CONTROL_PORT",
+        hide_env_values = true,
+        value_parser = control_target,
+        allow_negative_numbers = true
+    )]
     pub control: Option<ControlTarget>,
+    /// The token the control server's clients must send, at least 16 bytes. Other programs can read a
+    /// command line: prefer LOCALSOUND_CONTROL_TOKEN. Without either, each run generates one and
+    /// writes it to a file only you can read
+    // allow_hyphen_values: see `ClientTokenArgs`.
+    #[arg(long, value_name = "TOKEN", allow_hyphen_values = true)]
+    pub control_token: Option<String>,
 }
 
 /// The folders automation may touch. Once any root is given, files are confined to the roots, and
@@ -49,11 +94,19 @@ pub struct AutomationArgs {
     pub automation_write_root: Vec<PathBuf>,
 }
 
-/// A [`ControlTarget`], for clap's `value_parser`: `localsound-cli app --port`, `mcp --connect`,
-/// `localsound --control`, and LOCALSOUND_CONTROL_PORT, which may carry spaces.
+/// A [`ControlTarget`], for clap's `value_parser`: `localsound --control` and
+/// LOCALSOUND_CONTROL_PORT, which may carry spaces.
 pub fn control_target(s: &str) -> Result<ControlTarget, NotATarget> {
     let (host, port) = host_and_port(s.trim())?;
     Ok(ControlTarget { host: host.map(str::to_owned), port })
+}
+
+/// [`control_target`] for a client (`localsound-cli app --port`, `mcp --connect`): an app on this
+/// machine, since a token is only ever sent to a loopback address.
+pub fn client_target(s: &str) -> Result<ControlTarget, NotAnApp> {
+    let target = control_target(s).map_err(|_| NotAnApp)?;
+    let loopback = target.is_loopback() || target.host.as_deref() == Some("[::1]");
+    if loopback && target.port != 0 { Ok(target) } else { Err(NotAnApp) }
 }
 
 /// `PORT` or `HOST:PORT`, split. An IPv6 host goes in brackets (`[::1]:7979`), as a socket address
@@ -73,6 +126,11 @@ fn host_and_port(s: &str) -> Result<(Option<&str>, u16), NotATarget> {
 #[error("expected a port, 0-65535, or host:port")]
 pub struct NotATarget;
 
+/// A [`client_target`] value that can't be a running app's port on this machine.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[error("expected a port, 1-65535, or host:port with a loopback host (127.0.0.1, localhost, [::1])")]
+pub struct NotAnApp;
+
 /// `0.1.0 (linux x86_64)`: the workspace version and the platform the binary was built for. Every
 /// crate takes its version from the workspace, so the value is the same in both binaries. A
 /// `const` can't build it: `concat!` accepts only literals, not `std::env::consts`.
@@ -86,6 +144,54 @@ pub fn long_version() -> &'static str {
 pub fn blank_env_is_unset(arg: Arg) -> Arg {
     let blank = arg.get_env().and_then(std::env::var_os).is_some_and(|v| v.to_str().is_some_and(|v| v.trim().is_empty()));
     if blank { arg.env(None::<&str>) } else { arg }
+}
+
+/// The arguments whose value no message repeats: a token, or what stands where a port should, which
+/// may be a token given to the wrong flag.
+const UNREPEATED: [&str; 5] = ["control", "port", "connect", "control_token", "control_token_file"];
+
+/// clap's `error` as the user sees it: a value's variable is named ([`name_env_vars`]), and nothing
+/// that may be a token is repeated. That is the value of the [`UNREPEATED`] arguments, what follows
+/// the `=` of an unknown option, and an argument that isn't text. `args` is the command line without
+/// the binary name.
+pub fn usage_error(error: clap::Error, cmd: &mut Command, args: &[OsString]) -> clap::Error {
+    let sub_name = args.first().and_then(|name| cmd.find_subcommand(name)).map(|sub| sub.get_name().to_owned());
+    let sub = sub_name.as_deref().and_then(|name| cmd.find_subcommand(name)).unwrap_or(cmd);
+    let shown_arg = |error: &clap::Error| match error.get(ContextKind::InvalidArg) {
+        Some(ContextValue::String(shown)) => Some(shown.clone()),
+        _ => None,
+    };
+    let arg = shown_arg(&error);
+    let unrepeated = sub.get_arguments().any(|a| UNREPEATED.contains(&a.get_id().as_str()) && Some(a.to_string()) == arg);
+    let mut error = name_env_vars(error, cmd, args);
+    let sub = match sub_name {
+        Some(name) => match cmd.find_subcommand_mut(&name) {
+            Some(sub) => sub,
+            // Never: it was found above.
+            None => return error,
+        },
+        None => cmd,
+    };
+    let said = error.to_string();
+    if let Some(n) = args.iter().position(|a| a.to_str().is_none() && said.contains(&*a.to_string_lossy())) {
+        return sub.error(ErrorKind::InvalidUtf8, format!("argument {} is not valid Unicode text", n.saturating_add(1)));
+    }
+    match error.kind() {
+        ErrorKind::ValueValidation if unrepeated => {
+            let named = shown_arg(&error).unwrap_or_default();
+            let why = std::error::Error::source(&error).map_or_else(|| "it can't be used".to_owned(), ToString::to_string);
+            sub.error(ErrorKind::ValueValidation, format!("invalid value for '{named}': {why}"))
+        }
+        ErrorKind::UnknownArgument => {
+            if let Some((name, _)) = arg.as_deref().filter(|a| a.starts_with('-')).and_then(|a| a.split_once('=')) {
+                error.insert(ContextKind::InvalidArg, ContextValue::String(name.to_owned()));
+                // clap's tip shows the argument as it was typed.
+                error.remove(ContextKind::Suggested);
+            }
+            error
+        }
+        _ => error,
+    }
 }
 
 /// clap names the flag when a value from its variable is bad or conflicts with another, as if the

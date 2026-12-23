@@ -2,7 +2,7 @@
 //!
 //! - [`Backend`]: something that answers control-protocol methods (`engine.execute`,
 //!   `session.inspect`, `ui.*`…). [`Headless`] runs an in-process engine; [`Remote`] talks to a
-//!   running app's `--control` port.
+//!   running app's `--control` port, through the suite's client (`craft_mcp::remote`).
 //! - [`mcp::Server`]: a Model Context Protocol server over stdio (newline-delimited JSON-RPC 2.0)
 //!   exposing Local Sound as tools and resources.
 //! - [`args`]: the control and automation launch flags and their environment variables, as clap
@@ -12,14 +12,19 @@
 pub mod args;
 pub mod mcp;
 
+use craft_mcp::control_auth::ChannelName;
 use localsound_engine::Engine;
 use localsound_engine::file_access::{self, AutomationRoots};
 use serde_json::{Value, json};
 use std::fmt;
-use std::io::{self, BufRead, BufReader, Write};
-use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::Arc;
-use std::time::Duration;
+
+/// The control channel's name in the suite's scheme, one for the app and its clients: it names the
+/// folder the app's token files are in (`.localsound`, `localsound`) and the variable a chosen token
+/// may come from (`LOCALSOUND_CONTROL_TOKEN`).
+pub fn channel_name() -> Result<ChannelName, String> {
+    ChannelName::new("localsound")
+}
 
 /// Answers control-protocol methods.
 pub trait Backend {
@@ -85,7 +90,7 @@ impl Backend for Headless {
 
 /// Where a running app's control channel listens: what `localsound-cli app --port`,
 /// `localsound-cli mcp --connect`, `localsound --control` and LOCALSOUND_CONTROL_PORT give, parsed
-/// once (`args::control_target`).
+/// once (`args::control_target`, and for the clients `args::client_target`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ControlTarget {
     /// As given: a name, an IPv4 address, or an IPv6 address in brackets (`[::1]`). `None`:
@@ -109,141 +114,20 @@ impl fmt::Display for ControlTarget {
     }
 }
 
-/// Why a [`Remote`] request failed.
-#[derive(Debug, thiserror::Error)]
-pub enum RemoteError {
-    /// The host name didn't resolve.
-    #[error("{addr}: {source}")]
-    Resolve { addr: String, source: io::Error },
-    #[error("cannot reach Local Sound at {addr}: no addresses found")]
-    NoAddress { addr: String },
-    #[error("cannot reach Local Sound at {addr}: {source}")]
-    Unreachable { addr: String, source: io::Error },
-    /// Reading or writing the connection failed.
-    #[error(transparent)]
-    Io(#[from] io::Error),
-    /// The app closed the connection before it replied.
-    #[error("connection closed")]
-    Closed,
-    /// The reply isn't JSON.
-    #[error(transparent)]
-    Reply(#[from] serde_json::Error),
-    /// The app's reply to a request it refused.
-    #[error("{0}")]
-    App(String),
-    /// The connection was lost after a request that changes state went out: it isn't repeated,
-    /// since the app may already have executed it.
-    #[error("{source}; `{method}` may or may not have been executed, check the session before repeating it")]
-    Unconfirmed { method: String, source: Box<RemoteError> },
-}
-
-impl RemoteError {
-    /// The connection went away, so a fresh one may succeed.
-    fn is_lost_connection(&self) -> bool {
-        match self {
-            RemoteError::Closed => true,
-            RemoteError::Io(e) => matches!(e.kind(), io::ErrorKind::BrokenPipe | io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionAborted),
-            _ => false,
-        }
-    }
-}
-
-type Connection = (TcpStream, BufReader<TcpStream>);
-
-/// A TCP client for a running app's control channel.
-pub struct Remote {
-    /// The target as `host:port`, for connecting and for messages.
-    addr: String,
-    conn: Option<Connection>,
-    next_id: u64,
-}
-
-impl Remote {
-    /// A client for the app at `target`; it connects on the first request.
-    pub fn new(target: &ControlTarget) -> Self {
-        Remote { addr: target.to_string(), conn: None, next_id: 1 }
-    }
-
-    /// The open connection, connecting first when there is none.
-    fn connection(&mut self) -> Result<&mut Connection, RemoteError> {
-        match self.conn {
-            Some(ref mut conn) => Ok(conn),
-            None => Ok(self.conn.insert(connect(&self.addr)?)),
-        }
-    }
-
-    /// One request/reply exchange. On failure the flag says whether the request line was already
-    /// written to the socket (so the app may have executed it).
-    fn roundtrip(&mut self, method: &str, params: &Value) -> Result<Value, (RemoteError, bool)> {
-        let id = self.next_id;
-        self.next_id += 1;
-        let line = json!({"id": id, "method": method, "params": params}).to_string();
-        let (w, r) = self.connection().map_err(|e| (e, false))?;
-        writeln!(w, "{line}").map_err(|e| (e.into(), false))?;
-        let mut buf = String::new();
-        r.read_line(&mut buf).map_err(|e| (e.into(), true))?;
-        if buf.is_empty() {
-            return Err((RemoteError::Closed, true));
-        }
-        let v: Value = serde_json::from_str(&buf).map_err(|e| (e.into(), true))?;
-        if v.get("ok").and_then(Value::as_bool).unwrap_or(false) {
-            Ok(v.get("result").cloned().unwrap_or(Value::Null))
-        } else {
-            Err((RemoteError::App(v.get("error").and_then(Value::as_str).unwrap_or("error").to_string()), true))
-        }
-    }
-
-    /// Calls `method`. A request lost with its connection is sent once more on a fresh one when
-    /// it only reads state.
-    pub fn request(&mut self, method: &str, params: Value) -> Result<Value, RemoteError> {
-        match self.roundtrip(method, &params) {
-            Ok(v) => Ok(v),
-            Err((e, sent)) if e.is_lost_connection() => {
-                self.conn = None;
-                if sent && !is_read_only(method) {
-                    return Err(RemoteError::Unconfirmed { method: method.to_owned(), source: Box::new(e) });
-                }
-                self.roundtrip(method, &params).map_err(|(e, _)| e)
-            }
-            Err((e, _)) => Err(e),
-        }
-    }
-}
-
-/// Connects to `addr` (`host:port`), trying each address it resolves to.
-fn connect(addr: &str) -> Result<Connection, RemoteError> {
-    let socks = addr.to_socket_addrs().map_err(|source| RemoteError::Resolve { addr: addr.to_owned(), source })?;
-    let mut last = None;
-    for sock in socks {
-        match TcpStream::connect_timeout(&sock, Duration::from_millis(800)) {
-            Ok(s) => {
-                s.set_read_timeout(Some(Duration::from_secs(120)))?;
-                let r = s.try_clone()?;
-                return Ok((s, BufReader::new(r)));
-            }
-            Err(e) => last = Some(e),
-        }
-    }
-    Err(match last {
-        Some(source) => RemoteError::Unreachable { addr: addr.to_owned(), source },
-        None => RemoteError::NoAddress { addr: addr.to_owned() },
-    })
-}
-
-/// Methods that only read state, so repeating them after a lost reply is harmless.
-fn is_read_only(method: &str) -> bool {
-    matches!(method, "session.inspect" | "document.inspect" | "engine.commands" | "engine.parity" | "ui.inspect" | "ui.menu.list")
-}
+/// A running app, reached through its control channel with the suite's client: it sends the token
+/// first on every connection, checks before each call that the connection is alive and connects again
+/// when it isn't, and never sends a call twice. A call whose reply is lost says that it may have run.
+pub struct Remote(pub craft_mcp::remote::Remote);
 
 impl Backend for Remote {
     fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
-        self.request(method, params).map_err(|e| e.to_string())
+        self.0.call(method, params)
     }
     fn has_ui(&self) -> bool {
         true
     }
     fn describe(&self) -> String {
-        format!("Local Sound app at {}", self.addr)
+        format!("Local Sound app at {}", self.0.addr())
     }
 }
 

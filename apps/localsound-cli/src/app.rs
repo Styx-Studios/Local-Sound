@@ -1,8 +1,9 @@
+use super::app_target;
 use super::args::AppArgs;
 use super::error::CliError;
 use super::output::print_json;
-use localsound_automation::Remote;
 use serde_json::{Value, json};
+use std::ffi::OsString;
 use std::io::Write;
 
 /// Control-channel methods. Every other dotted id is an engine command.
@@ -38,13 +39,16 @@ fn app_request(method: &str, params: Value) -> (String, Value) {
     }
 }
 
-pub(crate) fn app(args: &AppArgs, out: &mut dyn Write) -> Result<(), CliError> {
+/// `variable` is the value of LOCALSOUND_CONTROL_TOKEN.
+pub(crate) fn app(args: &AppArgs, variable: Option<OsString>, out: &mut dyn Write) -> Result<(), CliError> {
     let method = &args.method;
     let params = args.json.clone().unwrap_or_else(|| json!({}));
-    let mut r = Remote::new(&args.control.port);
+    let port = &args.control.port;
+    let mut r =
+        if args.port_named { app_target::connect(port, &args.token, variable)? } else { app_target::connect_default(port, variable.is_some())? };
     // A bare command id is shorthand for engine.execute. Control-channel methods stay methods.
     let (m, p) = app_request(method, params);
-    let v = r.request(&m, p)?;
+    let v = r.call(&m, p).map_err(CliError::App)?;
     print_json(out, &v, args.compact);
     Ok(())
 }

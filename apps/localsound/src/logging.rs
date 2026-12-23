@@ -379,6 +379,13 @@ impl AppLogger {
         self.sink.lock().unwrap_or_else(PoisonError::into_inner).no_file();
     }
 
+    /// Keep an error in the log file alone: the caller says it on standard error in its own words.
+    pub fn error_in_file(&self, message: &str) {
+        let thread = std::thread::current();
+        let line = format_line(&timestamp(SystemTime::now()), log::Level::Error, thread.name().unwrap_or("?"), "localsound", message);
+        self.sink.lock().unwrap_or_else(PoisonError::into_inner).write(&line);
+    }
+
     /// Write what the audio thread logged since the last report (never call it on the audio thread).
     pub fn report_audio_thread(&self) {
         let lines = self.realtime.take_lines();

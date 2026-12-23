@@ -1,11 +1,13 @@
 //! Local Sound desktop app, the Local suite's multitrack audio workstation (port of SoundCraft
 //! v0.17.0; see `UPSTREAM-SYNC.md`). No account, no telemetry, no third-party servers.
 //!
-//! Usage: `localsound [--demo] [--control <port>] [--no-audio] [session.localsound | audio files…]`; `localsound --help` lists the flags and `LOCALSOUND_CONTROL_PORT`.
+//! Usage: `localsound [--demo] [--control <port> [--control-token <token>]] [--no-audio] [session.localsound | audio files…]`; `localsound --help` lists the flags and the variables.
 //!
 //! `--control <port>` (or `LOCALSOUND_CONTROL_PORT`) starts a localhost JSON-lines control server
-//! (`0` picks a free port and prints it): `{"id":1,"method":"ui.inspect","params":{}}` →
-//! `{"id":1,"ok":true,"result":…}`. See `localsound_ui_egui::control` for the methods.
+//! (`0` picks a free port and prints it). A connection first sends the run's token
+//! (`{"id":1,"method":"auth","params":{"token":"…"}}`, see [`control_server`]), then requests:
+//! `{"id":2,"method":"ui.inspect","params":{}}` → `{"id":2,"ok":true,"result":…}`. See
+//! `localsound_ui_egui::control` for the methods.
 //!
 //! `log` records go to standard error and `<settings dir>/logs/localsound.log` (`RUST_LOG` sets the
 //! levels); see [`logging`].
@@ -36,6 +38,8 @@ struct App(
     Env,
     /// Who draws the window frame (the suite's `craft-window` probe): when the desktop leaves it to the app, `ui` draws the window buttons.
     craft_window::Frame,
+    /// Closes the control channel when the app ends.
+    control_server::Handle,
     #[cfg(target_os = "macos")] Option<native_menu::NativeMenu>,
 );
 
@@ -149,6 +153,8 @@ impl eframe::App for App {
         self.0.guarded(|app| app.ui(ui));
     }
     fn on_exit(&mut self) {
+        // First, and here: the system Quit (⌘Q) never comes back to `main`, which closes it too.
+        self.4.close();
         self.0.close_autosave();
         save_prefs(&self.2, &self.0.ui);
         if let Some(logger) = self.1 {
@@ -229,7 +235,67 @@ fn app_icon() -> Option<egui::IconData> {
     eframe::icon_data::from_png_bytes(png).map_err(|e| log::warn!("app icon: {e}")).ok()
 }
 
+/// The app doesn't start: `why` once on standard error and once in the log file, all there is of it
+/// for a Windows build started without a terminal. Only before the control channel is open: nothing is
+/// dropped on the way out.
+fn refuse_start(logger: Option<&logging::AppLogger>, why: &str) -> ! {
+    use std::io::Write as _;
+    if let Some(logger) = logger {
+        logger.error_in_file(why);
+    }
+    // Not `eprintln!`, which panics when standard error is a closed pipe.
+    let _ = writeln!(std::io::stderr(), "localsound: {why}");
+    std::process::exit(2);
+}
+
+/// [`refuse_start`] for the command line, in clap's words and before the log file is open: it gets the
+/// line that says what is wrong, without the usage.
+fn refuse_arguments(logger: Option<&logging::AppLogger>, env: &Env, error: &clap::Error) -> ! {
+    if let (Some(logger), Some(dir), true) = (logger, env.config_dir.as_deref(), env.prefs_enabled()) {
+        let text = error.to_string();
+        let why = text.lines().next().unwrap_or_default();
+        // Without a log file, standard error still says it.
+        if logger.attach_dir(&dir.join(logging::LOG_DIR)).is_ok() {
+            logger.error_in_file(why.strip_prefix("error: ").unwrap_or(why));
+        }
+    }
+    error.exit()
+}
+
+/// The log file lives in the settings directory. Records logged until now are written to it first.
+/// Runs without preferences (agents' test runs) log to standard error only, so they don't rotate away
+/// the user's own logs.
+fn open_log(logger: &logging::AppLogger, env: &Env) {
+    match env.config_dir.as_deref() {
+        _ if !env.prefs_enabled() => logger.no_file(),
+        Some(dir) => match logger.attach_dir(&dir.join(logging::LOG_DIR)) {
+            Ok(path) => log::info!("log file {}", path.display()),
+            Err(e) => log::warn!("no log file: {e}"),
+        },
+        None => {
+            logger.no_file();
+            log::warn!("no log file: no settings directory (profile override is empty or platform configuration is unavailable)");
+        }
+    }
+}
+
 fn main() -> eframe::Result {
+    // The control token's variable leaves the environment first thing, in every mode, so no process
+    // started from here, by any crate (the update helper, the file dialogs, the browser), inherits it.
+    let token_variable = match localsound_automation::channel_name() {
+        Ok(name) => {
+            let value = std::env::var_os(name.env_var());
+            // SAFETY: this is the first statement of `main`: no thread of this program exists yet and
+            // no static of it starts one, so nothing else reads or writes the environment.
+            #[allow(unsafe_code, reason = "removing the token's variable before any thread exists")]
+            unsafe {
+                std::env::remove_var(name.env_var());
+            }
+            value
+        }
+        // A constant name: never refused.
+        Err(_) => None,
+    };
     // Windows: the update helper is a copy of this program started with `--finish-update`.
     #[cfg(windows)]
     if let Some(result) = craft_update::self_update::finish(&localsound_ui_egui::UPDATE_APP, &std::env::args_os().skip(1).collect::<Vec<_>>()) {
@@ -238,31 +304,29 @@ fn main() -> eframe::Result {
     // First, so every start-up record (and the engine's panic hook, installed with the first
     // Engine) is captured; see `logging`.
     let logger = logging::install(env::rust_log().as_deref());
-    // Help, version and usage errors print and exit here, before a window or a log file exists.
-    let launch = launch_args::parse(launch_args::command(), std::env::args_os().skip(1)).unwrap_or_else(|e| e.exit());
+    let launch = launch_args::parse(launch_args::command(), std::env::args_os().skip(1));
+    // Help and the version print and exit here, before a log file exists: they leave none behind.
+    let launch = match launch {
+        Err(e) if !e.use_stderr() => e.exit(),
+        launch => launch,
+    };
     // After the arguments and the logger: reading resolves the settings folder, which creates it,
     // and a malformed switch is logged.
     let env = Env::read();
-    let (demo, no_audio, control_port) = (launch.demo, launch.no_audio, launch.control_port);
-    let files = launch.files;
+    // A usage error stops the app here: before the control channel and the window.
+    let launch = launch.unwrap_or_else(|e| refuse_arguments(logger, &env, &e));
     log::info!("Local Sound {}", localsound_automation::args::long_version());
-    // The log file lives in the settings directory; opened after the arguments, so `--version`
-    // leaves no file behind. Records logged until now are written to it first. Runs without
-    // preferences (agents' test runs) log to standard error only, so they don't rotate away the
-    // user's own logs.
     if let Some(logger) = logger {
-        match env.config_dir.as_deref() {
-            _ if !env.prefs_enabled() => logger.no_file(),
-            Some(dir) => match logger.attach_dir(&dir.join(logging::LOG_DIR)) {
-                Ok(path) => log::info!("log file {}", path.display()),
-                Err(e) => log::warn!("no log file: {e}"),
-            },
-            None => {
-                logger.no_file();
-                log::warn!("no log file: no settings directory (profile override is empty or platform configuration is unavailable)");
-            }
-        }
+        open_log(logger, &env);
     }
+    let (demo, no_audio, files) = (launch.demo, launch.no_audio, launch.files);
+    // The control channel opens before the window, so a port or a token that can't be used stops the
+    // app before anything else does; requests wait for the window. From here on the process ends by
+    // coming back to `main` or through `on_exit`, which close the channel and remove the token file.
+    let control = control_server::Control::default();
+    let requests =
+        launch.control_port.map(|port| control.open(port, launch.control_token, token_variable).unwrap_or_else(|why| refuse_start(logger, &why)));
+    let handle = control.handle();
 
     let engine = if demo { localsound_engine::demo::demo_engine() } else { Engine::default() };
     let prefs = load_prefs(&env).unwrap_or_default();
@@ -298,7 +362,7 @@ fn main() -> eframe::Result {
             b.with_x11();
         }));
     }
-    eframe::run_native(
+    let result = eframe::run_native(
         "Local Sound",
         options,
         Box::new(move |cc| {
@@ -316,9 +380,8 @@ fn main() -> eframe::Result {
             app.preset_dir = env.config_dir.as_ref().map(|d| d.join("Presets"));
             app.extra.ui_scale = prefs.ui_scale;
             app.ui = prefs;
-            if let Some(port) = control_port {
-                let rx = control_server::start(port, cc.egui_ctx.clone());
-                app = app.with_control(rx);
+            if let Some(requests) = requests {
+                app = app.with_control(requests.attach(&cc.egui_ctx));
             }
             for f in &files {
                 dialogs::open_path(&mut app, f);
@@ -340,11 +403,15 @@ fn main() -> eframe::Result {
                 logger,
                 env,
                 frame,
+                handle,
                 #[cfg(target_os = "macos")]
                 menu,
             )))
         }),
-    )
+    );
+    // Closed already by `on_exit`, unless the window never opened.
+    drop(control);
+    result
 }
 
 /// A saved window size, or the default when the prefs file holds nonsense (NaN, negative, tiny).

@@ -1,20 +1,22 @@
 //! The desktop app's command line, as clap types: `localsound --help` comes from these doc
 //! comments, so the help and the parser can't disagree. Anything they don't declare is a usage
-//! error naming it (exit status 2), as is a bad `--control` or `LOCALSOUND_CONTROL_PORT`. A file
-//! whose name starts with `-` goes after `--`. Another host's `host:port` is a usage error from
-//! `--control` and ignored from the variable ([`control_port`]).
+//! error naming it (exit status 2), as is a bad `--control`, `LOCALSOUND_CONTROL_PORT` or
+//! `--control-token`; the app doesn't open, and no message repeats what may be a token
+//! ([`usage_error`]). `--help` and `--version` win over a mistake on the same line. A file whose name
+//! starts with `-` goes after `--`. Another host's `host:port` is a usage error from `--control` and
+//! ignored from the variable ([`control_port`]).
 //!
-//! The control flag is `localsound-automation`'s, shared with `localsound-cli`.
+//! The control flags are `localsound-automation`'s, whose client half is `localsound-cli`'s.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use clap::builder::StyledStr;
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::parser::ValueSource;
 use clap::{Command, CommandFactory, FromArgMatches, Parser};
+use craft_mcp::control_auth::{TOKEN_FILE_FLAG, TOKEN_FLAG, Token, take_token_flag};
 use localsound_automation::ControlTarget;
-use localsound_automation::args::{ControlServerArgs, blank_env_is_unset, name_env_vars};
+use localsound_automation::args::{ControlServerArgs, blank_env_is_unset, usage_error};
 
 /// Opens Local Sound with the given files
 #[derive(Parser)]
@@ -33,6 +35,9 @@ pub(crate) struct LaunchArgs {
     /// The port the control server starts on, from `control` ([`control_port`]).
     #[arg(skip)]
     pub(crate) control_port: Option<u16>,
+    /// The token its clients must send, from `control`; the variable's is read when the channel opens.
+    #[arg(skip)]
+    pub(crate) control_token: Option<Token>,
 }
 
 /// The command line, where an empty or blank variable counts as unset.
@@ -53,48 +58,69 @@ pub(crate) fn parse(mut cmd: Command, args: impl IntoIterator<Item = OsString>) 
             !(options && a.to_str().is_some_and(|s| s.starts_with("-psn_")))
         })
         .collect();
+    parse_launch(&mut cmd, &args).map_err(|error| {
+        // clap reports a mistake that comes before `--help`; the help is what was asked for.
+        let asked = args.iter().take_while(|a| *a != "--").find(|a| ["--help", "-h", "--version", "-V"].iter().any(|flag| *a == flag));
+        match asked {
+            Some(flag) if error.use_stderr() => cmd.try_get_matches_from_mut([OsString::from("localsound"), flag.clone()]).err().unwrap_or(error),
+            _ => error,
+        }
+    })
+}
+
+fn parse_launch(cmd: &mut Command, args: &[OsString]) -> Result<LaunchArgs, clap::Error> {
     let argv = std::iter::once(OsString::from("localsound")).chain(args.iter().cloned());
-    let matches = cmd.try_get_matches_from_mut(argv).map_err(|e| name_env_vars(e, &cmd, &args))?;
+    let matches = match cmd.try_get_matches_from_mut(argv) {
+        Ok(matches) => matches,
+        Err(e) if e.kind() == ErrorKind::UnknownArgument && names(&e, TOKEN_FILE_FLAG) => {
+            let why =
+                format!("{TOKEN_FILE_FLAG} is an option of localsound-cli: the app takes its token from {TOKEN_FLAG} or LOCALSOUND_CONTROL_TOKEN");
+            return Err(cmd.error(ErrorKind::UnknownArgument, why));
+        }
+        Err(e) => return Err(usage_error(e, cmd, args)),
+    };
     let mut launch = LaunchArgs::from_arg_matches(&matches)?;
-    launch.control_port = control_port(launch.control.control.take(), matches.value_source("control")).map_err(|e| e.into_clap(&mut cmd))?;
+    launch.control_port = control_port(launch.control.control.take(), matches.value_source("control")).map_err(|RemoteHost| {
+        let why = "the control server listens on 127.0.0.1 only: give a port, or host:port with a loopback host (127.0.0.1, localhost)";
+        cmd.error(ErrorKind::ValueValidation, format!("invalid value for '--control <PORT>': {why}"))
+    })?;
+    if let Some(value) = launch.control.control_token.take() {
+        // The suite's reading; its error never repeats the value.
+        let (token, _) = take_token_flag(vec![TOKEN_FLAG.to_owned(), value]).map_err(|e| cmd.error(ErrorKind::ValueValidation, e))?;
+        launch.control_token = token;
+        if launch.control_port.is_none() {
+            let why =
+                format!("{TOKEN_FLAG} needs --control PORT (or LOCALSOUND_CONTROL_PORT): without the control server there is nothing to protect");
+            return Err(cmd.error(ErrorKind::MissingRequiredArgument, why));
+        }
+    }
     Ok(launch)
+}
+
+/// Whether clap's `error` is about the argument `flag`.
+fn names(error: &clap::Error, flag: &str) -> bool {
+    matches!(error.get(ContextKind::InvalidArg), Some(ContextValue::String(shown)) if shown == flag)
 }
 
 /// The port the control server starts on, from `--control` or `LOCALSOUND_CONTROL_PORT`
 /// (`source`). The server listens on 127.0.0.1 only, so it can't serve another host's
-/// `host:port`. From the flag that is a usage error. The variable is `localsound-cli app`'s too and
-/// may point it at another machine, so from there it is ignored with a warning and the app opens
-/// without a control server.
+/// `host:port`. From the flag that is a usage error. The variable may be exported for other uses, so
+/// from there it is ignored with a warning and the app opens without a control server.
 fn control_port(value: Option<ControlTarget>, source: Option<ValueSource>) -> Result<Option<u16>, RemoteHost> {
     match value {
         None => Ok(None),
         Some(target) if target.is_loopback() => Ok(Some(target.port)),
-        Some(target) if source == Some(ValueSource::EnvVariable) => {
-            log::warn!("LOCALSOUND_CONTROL_PORT={target} names another host, so no control server starts: it listens on 127.0.0.1 only");
+        Some(_) if source == Some(ValueSource::EnvVariable) => {
+            log::warn!("LOCALSOUND_CONTROL_PORT names another host, so no control server starts: it listens on 127.0.0.1 only");
             Ok(None)
         }
-        Some(target) => Err(RemoteHost(target)),
+        Some(_) => Err(RemoteHost),
     }
 }
 
 /// A `--control` `host:port` naming another host.
 #[derive(Debug, PartialEq)]
-struct RemoteHost(ControlTarget);
-
-impl RemoteHost {
-    /// clap's invalid-value error for `--control`, with the reason as a tip.
-    fn into_clap(self, cmd: &mut Command) -> clap::Error {
-        let flag = cmd.get_arguments().find(|a| a.get_id() == "control").map_or_else(|| "--control".to_owned(), ToString::to_string);
-        let tip =
-            StyledStr::from("the control server listens on 127.0.0.1 only: give a port, or host:port with a loopback host (127.0.0.1, localhost)");
-        let mut error = clap::Error::new(ErrorKind::ValueValidation).with_cmd(cmd);
-        error.insert(ContextKind::InvalidArg, ContextValue::String(flag));
-        error.insert(ContextKind::InvalidValue, ContextValue::String(self.0.to_string()));
-        error.insert(ContextKind::Suggested, ContextValue::StyledStrs(vec![tip]));
-        error.insert(ContextKind::Usage, ContextValue::StyledStr(cmd.render_usage()));
-        error
-    }
-}
+struct RemoteHost;
 
 #[cfg(test)]
 mod tests {

@@ -13,7 +13,12 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 $env:LOCALSOUND_CONFIG_DIR = Join-Path $Out 'config'
 $env:LOCALSOUND_NO_PREFS = '1'
 Remove-Item Env:LOCALSOUND_CONTROL_PORT -ErrorAction SilentlyContinue
+# A token of this run's own, for the app and this script only: chosen here, so the app writes no token
+# file in the user's folder. Never printed.
+$token = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+$env:LOCALSOUND_CONTROL_TOKEN = $token
 $p = Start-Process -FilePath $Exe -ArgumentList @('--demo', '--no-audio', '--control', "$Port") -PassThru -RedirectStandardError (Join-Path $Out 'stderr.log') -RedirectStandardOutput (Join-Path $Out 'stdout.log')
+Remove-Item Env:LOCALSOUND_CONTROL_TOKEN
 $script:n = 0
 function Call([string] $method, [hashtable] $params) {
   $script:n++
@@ -39,6 +44,8 @@ try {
     try { $c = New-Object Net.Sockets.TcpClient('127.0.0.1', $Port); break } catch { if ((Get-Date) -gt $deadline) { throw "the app did not open port $Port" }; Start-Sleep -Milliseconds 400 }
   }
   $script:stream = $c.GetStream()
+  # First line of the connection, within 10 s: nothing else is answered before it.
+  Call 'auth' @{ token = $token }
   Write-Output ("app pid {0}, port {1}" -f $p.Id, $Port)
   Start-Sleep -Seconds 3
   Call 'ui.inspect' @{}

@@ -51,6 +51,12 @@ Interfaces that changed and are **not** compatible: the MCP resource URIs (`loca
 `localsound://commands`) and `serverInfo.name` (`localsound`). An agent written for the upstream
 must change those two strings.
 
+The control channel is not compatible either: every connection first sends the run's token
+([docs/control-channel.md](docs/control-channel.md)), where the upstream's asks for none. A client
+written for the upstream's port must add that line. `localsound-cli` reaches loopback addresses only
+and no longer sends a read-only call again after a lost connection, since its client is the suite's
+(`craft_mcp::remote`).
+
 ### Features cut on purpose
 
 | Feature | What changed here |

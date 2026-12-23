@@ -51,26 +51,37 @@ changing anything:** the rules below are the summary, not the whole.
 - **craft-update has a single source** (`Styx-Studios/local-libs`): the copy in `libs/craft-libs/crates/update`
   is a mirror — changes are made at the source and replicated with `scripts/sync.ps1 -Mode push`.
 - **Never-crash:** no `unwrap`/`expect`/`panic!`/`unreachable!`/`todo!` outside tests (clippy
-  blocks them), `unsafe` forbidden. Every input (path, file, argument) is hostile until proven
-  otherwise.
+  blocks them). `unsafe` is denied: the one exception is the first statement of each `main`, which
+  takes the control token's variable out of the environment. Every input (path, file, argument) is
+  hostile until proven otherwise.
+- **Control token** (`docs/control-channel.md`): never in a message, a log line, standard output or a
+  test's output, and neither is what was typed where a port or a token goes (`usage_error` in
+  `crates/automation/src/args.rs`; a new such argument goes into its `UNREPEATED`). Nothing may come
+  before the `remove_var` in `main`: it covers the programs other crates start. The app's crate starts
+  none itself; one that is added also calls `env_remove` on its `Command`. A path that ends the process
+  with the channel open closes it first (`control_server::Handle`). Tests use
+  `craft_mcp::control_auth::testing::TestTokenDir`, never the user's folder, variable or port.
 - **Disk:** on the maintainer's workstation the `target/` policy of `dev-notes` (`MEMORY.md` §4) applies; elsewhere, `cargo clean` when done.
 
 ## Structure
 - `apps/localsound` — the app: `main.rs` (launch arguments, window, title, the title strip
   when the desktop leaves the frame to the app), `config.rs` (`ui.json` preferences), `env.rs`
   (`LOCALSOUND_*` variables, config folder), `logging.rs` (file log, with rotation),
-  `control_server.rs` (JSON channel on `127.0.0.1`), `launch_args.rs`, `graphics.rs` (DirectX 12 on
+  `control_server.rs` (JSON channel on `127.0.0.1`, behind the suite's token gate; opens before the
+  window), `launch_args.rs`, `graphics.rs` (DirectX 12 on
   Windows), `native_menu.rs` (macOS menu), `fonts.rs` (craft-fonts), `build.rs` (icon/VERSIONINFO
   and fonts)
 - `apps/localsound-cli` — `localsound-cli`: headless editing, conversion, bounce, MCP server
-  (`mcp`), control of the running app (`--connect PORT`)
+  (`mcp`), control of the running app (`mcp --connect PORT`, `app --port PORT`; `app_target.rs` finds
+  its token)
 - `crates/` — the app's crates (`localsound-<name>`), in layers checked by `cargo xtask layers`
   (nothing from L0 to L5 depends on egui, eframe, winit or rfd; the UI is L6):
   L0 `time` (samples, time, bars, grid) and `midi`; L1 `audio-io` (audio formats, waveform
   peaks) and `dsp` (built-in plugins, FFT, meters); L2 `model` (the session document);
   L3 `mix` (mixing engine); L4 `engine` (command registry, undo, editing, import/export,
   bounce), `score.rs` (score: MusicXML and SVG) and `playback` (audio device I/O);
-  L5 `automation` (MCP server and control channel); L6 `ui-egui` (Edit and Mix windows, panels,
+  L5 `automation` (MCP server, the control flags and the client of a
+  running app); L6 `ui-egui` (Edit and Mix windows, panels,
   dialogs; `control.rs` is the control channel protocol).
   Commands in `crates/engine/src/cmd/*` (id, label, menu, shortcut, parameter docs, `enabled`,
   `run`), one module per menu area with its `specs()` in `cmd.rs`; UI-only commands in

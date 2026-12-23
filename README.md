@@ -69,14 +69,15 @@ download against it.
   it off in Setup › Preferences) and when you choose Help › Check for Updates….
 - No account, analytics or crash reporting.
 
-The control channel and the MCP server listen on `127.0.0.1` only, and exist only when the app is
-started with `--control`. They have no authentication and the channel can write a screenshot to a
-path you give it: do not start the app that way on a machine other people can reach. A line that is
-not a JSON object closes the connection, so a web page cannot drive the app through a request to
-that port.
+The control channel, which lets an agent or a script drive the running app, exists only when the app
+is started with `--control`. It listens on `127.0.0.1` only and asks every client for a token: a new
+random one on each run, in a file in your own folder, unless you choose one. Whoever has the token can
+read and write the files your account can. `localsound-cli mcp --connect` and `localsound-cli app` find
+it by themselves: [docs/control-channel.md](docs/control-channel.md).
 
-The app has no `unsafe` code (`forbid` in the workspace lints), and releases are built by GitHub
-Actions from a tagged commit with locked dependencies checked by `cargo-deny`.
+The app has no `unsafe` code (denied in the workspace lints) but for one call: each program takes the
+control token out of its environment before any thread exists. Releases are built by GitHub Actions
+from a tagged commit with locked dependencies checked by `cargo-deny`.
 
 ## Where it comes from
 

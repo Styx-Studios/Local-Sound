@@ -63,6 +63,8 @@ binary.
   "Elastic Properties" come from the upstream project's vocabulary.
 - The About window's Models tab credits the AI models that contributed to the upstream project,
   with their makers' names.
+- **Control channel:** a request that got `timeout` (80 s) is not withdrawn, so the app may still run it
+  later.
 - The editor machinery for native plugin windows was removed with the hosts; what is left of it is
   the `PluginEditor` trait in the `dsp` crate, unused.
 - Clicking a third-party insert still opens an empty parameter window for it.

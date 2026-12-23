@@ -60,7 +60,8 @@ and in the log file:
 - a port that is already taken, also when it comes from the variable: with `LOCALSOUND_CONTROL_PORT` always set, a
   second window doesn't open;
 - a port or a token that can't be used, and `--control-token` without a control port;
-- an option the app doesn't know. The message names the option without its value, which may be a mistyped token.
+- an option the app doesn't know. The message names the option without what is stuck to it (`=`, a colon, a
+  space), which may be a token.
   `--control-token-file` is an option of `localsound-cli`, not of the app. A file whose name starts with `-` goes
   after `--`.
 
@@ -78,7 +79,8 @@ without a channel.
   object, get one error reply and end the connection; nothing after it runs.
 - Requests are answered by the window, between frames. One that comes before the window is there waits for it. After
   80 seconds the reply is `timeout`; the app may still run that request later, so look at the session before you
-  send it again.
+  send it again. An app that closes with a request in hand answers `the app dropped the request`, or just closes the
+  connection.
 
 ## From `localsound-cli`
 
@@ -87,11 +89,15 @@ without a channel.
 token is never sent to another machine. They look for the token in this order: `--control-token <token>` or
 `--control-token-file <file>`, `LOCALSOUND_CONTROL_TOKEN`, the file the app wrote for that port.
 
+A token flag that holds no token is a usage error (exit status 2), before anything is dialed. No message repeats a
+token, nor an argument too many beside one. A message about the token file names the file, so a token given to
+`--control-token-file` by mistake is shown.
+
 `app` without a port uses 7979, the default of every Local app, and sends only the token this app wrote for it. A
 token you chose needs the port named, by `--port` or `LOCALSOUND_CONTROL_PORT`.
 
 `mcp --connect` may start before the app: it says so on standard error, and every call fails with the reason until
-the app runs. A refused or unusable token, or another program answering at the port, ends it. A program that takes
+the app runs. A refused token, a token file or a variable that can't be used, or another program answering at the port, ends it. A program that takes
 the connection and never answers holds the start back for 30 seconds before the server goes on to wait.
 
 A call is sent once. The client looks before each one whether the connection is still open, and connects again,

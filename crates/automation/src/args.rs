@@ -75,7 +75,7 @@ pub struct ControlServerArgs {
     pub control: Option<ControlTarget>,
     /// The token the control server's clients must send, at least 16 bytes. Other programs can read a
     /// command line: prefer LOCALSOUND_CONTROL_TOKEN. Without either, each run generates one and
-    /// writes it to a file only you can read
+    /// writes it to a file in your own folder
     // allow_hyphen_values: see `ClientTokenArgs`.
     #[arg(long, value_name = "TOKEN", allow_hyphen_values = true)]
     pub control_token: Option<String>,
@@ -150,10 +150,21 @@ pub fn blank_env_is_unset(arg: Arg) -> Arg {
 /// may be a token given to the wrong flag.
 const UNREPEATED: [&str; 5] = ["control", "port", "connect", "control_token", "control_token_file"];
 
+/// The name of an option in `shown`, an argument as it was typed: up to the first character no option's
+/// name has, whatever stands between the name and its value (`=`, `:`, a space, a tab, a line's end).
+/// With nothing between them, only the token flags can be told from what follows.
+pub fn option_name(shown: &str) -> &str {
+    let end = shown.find(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_').unwrap_or(shown.len());
+    let name = shown.get(..end).unwrap_or_default();
+    // The longer flag first: it begins with the other one.
+    let stuck = |flag: &&str| name.strip_prefix(*flag).is_some_and(|rest| rest.starts_with(|c: char| c != '-'));
+    [TOKEN_FILE_FLAG, TOKEN_FLAG].into_iter().find(stuck).unwrap_or(name)
+}
+
 /// clap's `error` as the user sees it: a value's variable is named ([`name_env_vars`]), and nothing
-/// that may be a token is repeated. That is the value of the [`UNREPEATED`] arguments, what follows
-/// the `=` of an unknown option, and an argument that isn't text. `args` is the command line without
-/// the binary name.
+/// that may be a token is repeated. That is the value of the [`UNREPEATED`] arguments, what an unknown
+/// option has after its name ([`option_name`]), an argument too many where a token is taken, and an
+/// argument that isn't text. `args` is the command line without the binary name.
 pub fn usage_error(error: clap::Error, cmd: &mut Command, args: &[OsString]) -> clap::Error {
     let sub_name = args.first().and_then(|name| cmd.find_subcommand(name)).map(|sub| sub.get_name().to_owned());
     let sub = sub_name.as_deref().and_then(|name| cmd.find_subcommand(name)).unwrap_or(cmd);
@@ -183,10 +194,28 @@ pub fn usage_error(error: clap::Error, cmd: &mut Command, args: &[OsString]) -> 
             sub.error(ErrorKind::ValueValidation, format!("invalid value for '{named}': {why}"))
         }
         ErrorKind::UnknownArgument => {
-            if let Some((name, _)) = arg.as_deref().filter(|a| a.starts_with('-')).and_then(|a| a.split_once('=')) {
+            let Some(shown) = arg else { return error };
+            if !shown.starts_with('-') {
+                // The flag forgotten before its token.
+                return if sub.get_arguments().any(|a| a.get_id() == "control_token") {
+                    let why = format!("unexpected argument, not shown because it may be a token: a token goes after {TOKEN_FLAG}");
+                    sub.error(ErrorKind::UnknownArgument, why)
+                } else {
+                    error
+                };
+            }
+            let name = option_name(&shown);
+            if let Some(value) = shown.strip_prefix(name).filter(|rest| !rest.is_empty()) {
                 error.insert(ContextKind::InvalidArg, ContextValue::String(name.to_owned()));
                 // clap's tip shows the argument as it was typed.
                 error.remove(ContextKind::Suggested);
+                let known = sub.get_arguments().find(|a| a.get_long().is_some_and(|long| name.strip_prefix("--") == Some(long)));
+                if known.is_some_and(|a| a.get_action().takes_values()) && !value.starts_with('=') {
+                    // The one clap found similar is the option itself.
+                    error.remove(ContextKind::SuggestedArg);
+                    let tip = format!("'{name}' takes its value as the next argument, or after '='");
+                    error.insert(ContextKind::Suggested, ContextValue::StyledStrs(vec![tip.into()]));
+                }
             }
             error
         }

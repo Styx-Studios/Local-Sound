@@ -1,6 +1,7 @@
 //! The command line, as clap types. A flag a subcommand doesn't take is a usage error (exit 2), so
 //! a typo such as `--bounces` can't be silently ignored (#549), and so is a value flag without its
-//! value: a following flag is never taken as the value.
+//! value: a following flag is never taken as the value. The token flag alone takes one that begins with
+//! a dash, since a token may; one that begins with two is refused without being shown.
 
 use std::borrow::Cow;
 use std::ffi::OsString;
@@ -269,13 +270,17 @@ impl Command {
 
     /// A token flag goes with the port it is for: a chosen token is never sent to one nobody named
     /// (7979 is the default port of every app of the suite), and an in-process engine has no channel.
-    fn check_token(&self) -> Result<(), String> {
-        let needs = match self {
-            Self::App(a) if a.token.chosen() && !a.port_named => "--port P: a chosen token goes only to the port given",
-            Self::Mcp(a) if a.token.chosen() && a.connect.is_none() => "--connect PORT: an in-process engine has no control channel",
+    /// What it holds must be a token, or the name of a file. The error never repeats a token.
+    fn check_token(&self) -> Result<(), (ErrorKind, String)> {
+        let (token, needs) = match self {
+            Self::App(a) => (&a.token, (!a.port_named).then_some("--port P: a chosen token goes only to the port given")),
+            Self::Mcp(a) => (&a.token, a.connect.is_none().then_some("--connect PORT: an in-process engine has no control channel")),
             _ => return Ok(()),
         };
-        Err(format!("{TOKEN_FLAG} and {TOKEN_FILE_FLAG} need {needs}"))
+        if let Some(needs) = needs.filter(|_| token.chosen()) {
+            return Err((ErrorKind::MissingRequiredArgument, format!("{TOKEN_FLAG} and {TOKEN_FILE_FLAG} need {needs}")));
+        }
+        token.flags().map(drop).map_err(|e| (ErrorKind::ValueValidation, e))
     }
 }
 
@@ -456,20 +461,24 @@ fn cmd_spec(s: &str) -> Result<CmdSpec, ValueError> {
 /// empty, and a bad value from one is a usage error naming the variable. A bare `--help` or `-h`
 /// is help even after a mistake on the same line (`run --bounce --help`): clap reports the mistake
 /// first. An output that would replace an input is refused here too
-/// ([`Command::check_outputs`]), and so is a token for no app in particular
+/// ([`Command::check_outputs`]), and so is a token that can't be used, or is for no app in particular
 /// ([`Command::check_token`]), so nothing has run when it is reported. No error repeats what may be a
 /// token ([`usage_error`]).
 pub(crate) fn parse(args: &[OsString]) -> Result<Cli, clap::Error> {
     let mut cmd = Cli::command().mut_subcommands(|sub| sub.mut_args(blank_env_is_unset));
+    parse_with(&mut cmd, args).map_err(|error| {
+        let asked = args.iter().take_while(|a| *a != "--").find(|a| *a == "--help" || *a == "-h");
+        let Some(flag) = asked.filter(|_| error.kind() != ErrorKind::DisplayHelp) else { return error };
+        let help = [OsString::from("localsound-cli"), args.first().cloned().unwrap_or_default(), flag.clone()];
+        // Another error when the first argument is no subcommand: the first one stands.
+        cmd.try_get_matches_from_mut(help).err().filter(|help| help.kind() == ErrorKind::DisplayHelp).unwrap_or(error)
+    })
+}
+
+fn parse_with(cmd: &mut clap::Command, args: &[OsString]) -> Result<Cli, clap::Error> {
     let argv = std::iter::once(OsString::from("localsound-cli")).chain(args.iter().cloned());
     let matches = match cmd.try_get_matches_from_mut(argv) {
-        Err(e) if e.kind() != ErrorKind::DisplayHelp => {
-            let Some(flag) = args.iter().take_while(|a| *a != "--").find(|a| *a == "--help" || *a == "-h") else {
-                return Err(usage_error(e, &mut cmd, args));
-            };
-            let help = [OsString::from("localsound-cli"), args.first().cloned().unwrap_or_default(), flag.clone()];
-            return Err(cmd.try_get_matches_from_mut(help).err().unwrap_or(e));
-        }
+        Err(e) if e.use_stderr() => return Err(usage_error(e, cmd, args)),
         matches => matches?,
     };
     let mut cli = Cli::from_arg_matches(&matches)?;
@@ -478,7 +487,7 @@ pub(crate) fn parse(args: &[OsString]) -> Result<Cli, clap::Error> {
     }
     let (kind, why) = match (cli.command.check_outputs(), cli.command.check_token()) {
         (Err(e), _) => (ErrorKind::ArgumentConflict, e.to_string()),
-        (_, Err(e)) => (ErrorKind::MissingRequiredArgument, e),
+        (_, Err(refused)) => refused,
         (Ok(()), Ok(())) => return Ok(cli),
     };
     Err(match matches.subcommand_name().and_then(|name| cmd.find_subcommand_mut(name)) {

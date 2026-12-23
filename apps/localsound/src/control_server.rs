@@ -17,7 +17,7 @@
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -49,15 +49,17 @@ fn auth_limits() -> AuthLimits {
     AuthLimits { max_authenticated: MAX_CONNECTIONS, ..AuthLimits::default() }
 }
 
-/// The open channel: the accept loop and the run's token. Field order is drop order: the loop
-/// stops before the token file goes.
+/// The open channel: the run's token and the accept loop. Field order is drop order: the token file goes
+/// while the port is still held, so nobody can take the port and be sent the token by a client that
+/// reads the file. A client that comes in between finds no token, or, with the one it read before, is
+/// served as any other that is connected when the app ends.
 struct Open {
-    _accepting: AcceptLoop,
     _token: ServerToken,
+    _accepting: AcceptLoop,
 }
 
 /// The app's control channel, open or not. `main` keeps it: dropping it closes the channel, which
-/// stops the accept loop, closes the port and removes the token file. A path that ends the process
+/// removes the token file, stops the accept loop and closes the port. A path that ends the process
 /// without coming back to `main` closes it through a [`Handle`]. When the process is killed, or the
 /// session ends under it, the file stays until the next run on the same port replaces it.
 #[derive(Default)]
@@ -68,7 +70,7 @@ pub struct Control(Handle);
 pub struct Handle(Arc<Mutex<Option<Open>>>);
 
 impl Handle {
-    /// Stop the accept loop and remove the token file. Nothing to do when it is closed already.
+    /// Remove the token file and stop the accept loop. Nothing to do when it is closed already.
     pub fn close(&self) {
         let open = self.0.lock().unwrap_or_else(PoisonError::into_inner).take();
         // Outside the lock: the stop waits for the loop's thread.
@@ -135,7 +137,7 @@ impl Control {
             Some(file) => log::info!("control token in {}", file.display()),
             None => log::info!("control token chosen with --control-token or LOCALSOUND_CONTROL_TOKEN"),
         }
-        *self.0.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Open { _accepting: accepting, _token: token });
+        *self.0.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Open { _token: token, _accepting: accepting });
         Ok(Requests { requests, ui, port })
     }
 }
@@ -211,7 +213,14 @@ fn ask(tx: &SyncSender<ControlRequest>, window: &OnceLock<egui::Context>, method
             if let Some(ctx) = window.get() {
                 ctx.request_repaint();
             }
-            Some(reply.recv_timeout(timeout).unwrap_or_else(|_| json!({"ok": false, "error": "timeout"})))
+            Some(reply.recv_timeout(timeout).unwrap_or_else(|e| {
+                let why = match e {
+                    RecvTimeoutError::Timeout => "timeout",
+                    // Its window is closing.
+                    RecvTimeoutError::Disconnected => "the app dropped the request",
+                };
+                json!({"ok": false, "error": why})
+            }))
         }
         // Refuse rather than grow or block: the UI drains a bounded batch each tick.
         Err(TrySendError::Full(_)) => Some(json!({"ok": false, "error": "control queue full"})),

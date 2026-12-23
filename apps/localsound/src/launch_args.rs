@@ -16,7 +16,7 @@ use clap::parser::ValueSource;
 use clap::{Command, CommandFactory, FromArgMatches, Parser};
 use craft_mcp::control_auth::{TOKEN_FILE_FLAG, TOKEN_FLAG, Token, take_token_flag};
 use localsound_automation::ControlTarget;
-use localsound_automation::args::{ControlServerArgs, blank_env_is_unset, usage_error};
+use localsound_automation::args::{ControlServerArgs, blank_env_is_unset, option_name, usage_error};
 
 /// Opens Local Sound with the given files
 #[derive(Parser)]
@@ -97,9 +97,9 @@ fn parse_launch(cmd: &mut Command, args: &[OsString]) -> Result<LaunchArgs, clap
     Ok(launch)
 }
 
-/// Whether clap's `error` is about the argument `flag`.
+/// Whether clap's `error` is about the option `flag`, whatever is stuck to it.
 fn names(error: &clap::Error, flag: &str) -> bool {
-    matches!(error.get(ContextKind::InvalidArg), Some(ContextValue::String(shown)) if shown == flag)
+    matches!(error.get(ContextKind::InvalidArg), Some(ContextValue::String(shown)) if option_name(shown) == flag)
 }
 
 /// The port the control server starts on, from `--control` or `LOCALSOUND_CONTROL_PORT`

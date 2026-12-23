@@ -56,10 +56,12 @@ changing anything:** the rules below are the summary, not the whole.
   hostile until proven otherwise.
 - **Control token** (`docs/control-channel.md`): never in a message, a log line, standard output or a
   test's output, and neither is what was typed where a port or a token goes (`usage_error` in
-  `crates/automation/src/args.rs`; a new such argument goes into its `UNREPEATED`). Nothing may come
+  `crates/automation/src/args.rs`; a new such argument goes into its `UNREPEATED`). The one exception is
+  the path given to `--control-token-file`, which errors show. Nothing may come
   before the `remove_var` in `main`: it covers the programs other crates start. The app's crate starts
   none itself; one that is added also calls `env_remove` on its `Command`. A path that ends the process
-  with the channel open closes it first (`control_server::Handle`). Tests use
+  with the channel open closes it first (`control_server::Handle`), the token file before the port
+  (`control_server::Open`). Tests use
   `craft_mcp::control_auth::testing::TestTokenDir`, never the user's folder, variable or port.
 - **Disk:** on the maintainer's workstation the `target/` policy of `dev-notes` (`MEMORY.md` §4) applies; elsewhere, `cargo clean` when done.
 

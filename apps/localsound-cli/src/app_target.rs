@@ -3,11 +3,13 @@
 //!
 //! The token is `--control-token`'s or the one in `--control-token-file`'s file, else
 //! `LOCALSOUND_CONTROL_TOKEN`'s, else the one the app wrote for the port in the user's folder. The
-//! first two go only to a port the user named. No error repeats one.
+//! first two go only to a port the user named. No error repeats a token. One about the token file names
+//! the file, so what was given to `--control-token-file` is shown, also a token put there by mistake.
 
 use std::ffi::OsString;
+use std::path::PathBuf;
 
-use craft_mcp::control_auth::{ChannelName, ClientTokenFlags, ConnectError, TokenSource};
+use craft_mcp::control_auth::{ChannelName, ClientTokenFlags, ConnectError, Lookup, TokenSource};
 use craft_mcp::remote::{Remote, Target, reach_app_with_variable};
 use localsound_automation::args::ClientTokenArgs;
 use localsound_automation::{ControlTarget, channel_name};
@@ -57,10 +59,12 @@ pub(crate) fn connect_or_wait(target: &ControlTarget, token: &ClientTokenArgs, v
         }
         Err(e) => {
             let variable = if token.chosen() { None } else { name.token_from_variable(variable).map_err(failed)? };
-            // The app's file is read again on every connection.
             let source = match variable {
                 Some(token) => TokenSource::Fixed(token),
-                None => flags()?.source(&name),
+                None if token.control_token.is_some() => flags()?.source(&name),
+                // Files only, read again on every connection. `ClientTokenFlags::source` would look for
+                // the variable in the environment, where it isn't, or isn't this caller's to use.
+                None => TokenSource::Lookup(Lookup::port_files(&name).with_file(token.control_token_file.as_ref().map(PathBuf::from))),
             };
             Ok(Reached { app: Remote::lazy_authenticated(&target.to_string(), source), waiting: Some(format!("{e}{}", hint(&e, target))) })
         }

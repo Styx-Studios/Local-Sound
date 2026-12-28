@@ -234,6 +234,39 @@ fn the_piano_roll_leaves_its_keys_to_a_modal() {
     }
 }
 
+/// A dialog opened with the mouse has no field with the focus: nothing but the dialog itself tells whose the keys are.
+#[test]
+fn the_piano_roll_leaves_its_keys_to_a_dialog() {
+    let mut window = Window::new(demo_engine());
+    window.app.ui.show_midi_editor = true;
+    window.app.run("edit.select", json!({"tracks": ["Keys"]})).unwrap();
+    window.frames(6);
+    let roll = window.ctx.data(|d| d.get_temp::<Rect>(egui::Id::unique("localsound-midi-body"))).unwrap();
+    window.frame(vec![Event::PointerMoved(roll.center())]);
+    let keys = [Key::ArrowUp, Key::ArrowRight, Key::A, Key::Backspace, Key::Delete];
+    let modifiers = |key| if key == Key::A { Modifiers::COMMAND } else { Modifiers::NONE };
+    for id in ["setup.session", "track.new"] {
+        for key in keys {
+            window.app.midi.selected = vec![0];
+            assert!(window.app.dialogs.open_for_command(&window.app.engine, id));
+            window.frames(3);
+            let before = window.app.engine.session().clone();
+            // The dialog's own field gives the keyboard back, as when the mouse opened it.
+            window.ctx.memory_mut(egui::Memory::stop_text_input);
+            window.press(key, modifiers(key));
+            assert!(*window.app.engine.session() == before, "{key:?} changed the notes behind {id}");
+            assert_eq!(window.app.midi.selected, [0], "{key:?} changed the selection behind {id}");
+
+            window.app.dialogs.open = None;
+            window.frames(3);
+            window.app.midi.selected = vec![0];
+            window.press(key, modifiers(key));
+            let acted = *window.app.engine.session() != before || window.app.midi.selected != [0];
+            assert!(acted, "{key:?} does nothing without a dialog either");
+        }
+    }
+}
+
 #[test]
 fn the_search_leaves_its_keys_to_a_modal() {
     let keys = [Key::ArrowDown, Key::A, Key::Enter, Key::Escape].map(|key| (key, Modifiers::NONE));

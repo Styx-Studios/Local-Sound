@@ -402,7 +402,8 @@ fn note_pointer(app: &mut SoundApp, ui: &mut Ui, g: &Roll<'_>, cid: ClipId, penc
 
 /// Keyboard: select all, move and delete notes.
 fn note_keys(app: &mut SoundApp, ui: &mut Ui, g: &Roll<'_>, cid: ClipId) {
-    if crate::widgets::modal_open(ui.ctx()) {
+    // Under a dialog or a modal the keys are its own, whether or not one of its fields has the focus.
+    if app.dialogs.open.is_some() || crate::widgets::modal_open(ui.ctx()) {
         return;
     }
     let Roll { sequence, roll, grid_ticks, .. } = *g;

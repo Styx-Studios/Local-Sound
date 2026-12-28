@@ -312,7 +312,9 @@ pub fn leftovers(root: &Path) -> Vec<Leftover> {
                 let name = named.unwrap_or_else(|| dir.file_name().unwrap_or_default().to_string_lossy().into_owned());
                 out.push(Leftover { dir, name, origin, saved, recording });
             }
-            _ => {}
+            _ => {
+                let _ = std::fs::remove_dir_all(&dir);
+            }
         }
     }
     out.sort_by_key(|l| std::cmp::Reverse(l.saved));

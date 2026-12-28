@@ -42,13 +42,11 @@ from the upstream revision and were not changed by the port; none is verified ag
 binary.
 
 - **Keyboard in menus:** the menu bar opens with the mouse only (no `Alt`+letter), the arrow keys do
-  not navigate a menu, and `Esc` does not close a menu or most dialogs; a menu can open over a
-  dialog.
+  not navigate a menu, and `Esc` does not close a menu; a menu can open over a dialog.
 - **Narrow windows:** at 1200 px wide or less the transport buttons are cut off or gone (whole from
   1300 px); at the minimum size (960×600) the Window menu is taller than the screen and its last
   items cannot be reached.
-- **Keyboard:** the `Delete` key does not delete the selected clip (use Clear or `Ctrl+B`); menus
-  cannot be opened from the keyboard (no `Alt`+letter, arrow keys do not navigate).
+- **Keyboard:** the `Delete` key does not delete the selected clip (use Clear or `Ctrl+B`).
 - **Open Recent:** the first attempt after launching the app does nothing; the second opens.
 - **Small screens:** a saved window size is reused as is; only the default (1440×860) is chosen to
   fit a 1080p screen.

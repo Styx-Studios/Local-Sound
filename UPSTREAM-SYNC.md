@@ -65,7 +65,7 @@ and no longer sends a read-only call again after a lost connection, since its cl
   theme are turned on by the app's `main` alone, so a ported test that expects them needs the app's own services.
 - **Names in lists** (Memory Locations, I/O Setup) are saved when the field is left, by the item's number
   (`crates/ui-egui/src/typed.rs`), where the upstream looks the item up by its place in the list. The other fields
-  that write on an item have ids of its own (`SoundApp::field_id`), and a dialog closes with its session.
+  that write on an item have ids of their own (`SoundApp::field_id`), and a dialog closes with its session.
 - **The end of the Windows session** and the wait of an update for open work are ours
   (`crates/ui-egui/src/app/closing.rs`).
 

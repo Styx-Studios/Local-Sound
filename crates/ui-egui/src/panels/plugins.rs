@@ -30,7 +30,9 @@ pub(super) fn plugin_windows(app: &mut SoundApp, ctx: &egui::Context) {
                         if ui.button(label).clicked() {
                             let _ = app.run("mix.insert_bypass", json!({"track": tid.0, "slot": slot}));
                         }
-                        ui.menu_button("Presets v", |ui| preset_menu(app, ui, tid, slot, info, &ins));
+                        // A click in the menu's name field must not close it.
+                        let stays = egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+                        egui::containers::menu::MenuButton::new("Presets v").config(stays).ui(ui, |ui| preset_menu(app, ui, tid, slot, info, &ins));
                     }
                 });
                 if instrument && ins.plugin == crate::sampler_window::SAMPLER {
@@ -193,6 +195,7 @@ fn preset_menu(
                 Ok(()) => {
                     app.ui.status = format!("Saved preset {clean}");
                     let _ = app.run("mix.insert_params", json!({"track": tid.0, "slot": slot, "params": {}, "preset": clean}));
+                    ui.close();
                 }
                 Err(e) => app.ui.status = format!("Could not save the preset: {e}"),
             }

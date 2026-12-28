@@ -160,7 +160,9 @@ fn another_session_never_gets_the_name_typed_in_the_last_one() {
         h.state_mut().run("session.close", json!({})).unwrap();
         dialogs::open_session_bytes(h.state_mut(), "Other.localsound".into(), bytes.clone());
         steps(&mut h);
-        leave(&mut h);
+        // Whatever still has the keyboard is left. Enter would add a marker: the field of the old session is gone.
+        h.ctx.memory_mut(|m| m.focused().into_iter().for_each(|id| m.surrender_focus(id)));
+        steps(&mut h);
         assert_eq!((markers(&h), busses(&h)), (vec!["Theirs".to_string()], vec!["Their bus".to_string()]), "{window}");
         assert!(!h.state().engine.is_dirty(), "{window}");
     }

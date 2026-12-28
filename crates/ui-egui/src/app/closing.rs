@@ -50,18 +50,18 @@ impl Progress {
 }
 
 impl SoundApp {
-    /// Whether closing the app now would lose something the person started, or cut off what they hear. Each part ends
-    /// by itself in a bounded time or is on the screen for the person to end: what can stay for good out of sight is
-    /// not here, or an update would never install and nobody would know why. What a close loses all the same is in
-    /// `AGENTS.md`.
+    /// Whether closing the app now would lose something the person started. Each part ends by itself in a bounded time
+    /// or is on the screen for the person to end: what can stay for good out of sight is not here, or an update would
+    /// never install and nobody would know why. Nor is the sound playing, which loses nothing and which the person
+    /// couldn't stop: the card that asks them to finish their work covers Stop and has the keys. What a close loses all
+    /// the same is in `AGENTS.md`.
     pub(crate) fn holds_open_work(&mut self, ctx: &egui::Context, now: Instant) -> bool {
         let importing = self.importing.moving(self.imports.says(), now);
-        let sounding = self.engine.transport.playing || self.engine.transport.recording;
         // A drag, a slider, a fader; text in a field, which the click on the card takes the keyboard from.
         let hands = ctx.input(|i| i.pointer.any_down()) || ctx.text_edit_focused();
         // A request of the control channel still being carried out.
         let controlled = crate::control::gesture_pending(self) || !self.pending_shots.is_empty();
-        self.has_unsaved_changes() || self.typed.is_some() || sounding || importing || hands || controlled || self.is_asking()
+        self.has_unsaved_changes() || self.typed.is_some() || self.engine.transport.recording || importing || hands || controlled || self.is_asking()
     }
 
     /// Whether something of the app's own waits for the person: a dialog, or the bounce's window with its Cancel.

@@ -308,7 +308,6 @@ fn an_update_waits_for_everything_a_close_would_lose() {
             app.run("track.new", json!({})).unwrap();
         }),
         ("a name being typed", |app| app.typed = Some(typed::typed_for_test("Verse"))),
-        ("the sound playing", |app| app.engine.transport.playing = true),
         ("a take", |app| app.engine.transport.recording = true),
         ("a dialog", |app| app.dialogs.open_rename_track(localsound_model::TrackId(1), "Vox")),
         ("an import", |app| import::start(app, json!({"path": "Loop.wav"}))),
@@ -319,6 +318,14 @@ fn an_update_waits_for_everything_a_close_would_lose() {
         open(&mut app);
         assert!(!can_close(&mut app), "{what}: the update closes over it");
     }
+}
+
+/// It loses nothing, and the card covers the Stop button and has the Space bar.
+#[test]
+fn an_update_does_not_wait_for_the_sound_playing() {
+    let mut app = idle_app();
+    app.engine.transport.playing = true;
+    assert!(can_close(&mut app));
 }
 
 #[test]

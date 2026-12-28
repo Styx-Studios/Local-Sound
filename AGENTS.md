@@ -74,10 +74,10 @@ changing anything:** the rules below are the summary, not the whole.
   one function of its file that isolates it. `crates/ui-egui/src/system_tests.rs` reads the code and fails on a new
   way out.
 - **Closing, updating and the end of the session** (`crates/ui-egui/src/app/closing.rs`). An update closes the app
-  through the normal path, so it waits (`holds_open_work`) for: unsaved changes, a name being typed, the sound
-  playing or recording, a bounce, imports (up to 10 minutes with nothing new), an open dialog, a held mouse button,
-  a focused text field, and a request of the control channel being carried out. Something new that a close would
-  lose goes there, if it ends by itself or is on the screen for the person to end. The offer gives way to the
+  through the normal path, so it waits (`holds_open_work`) for: unsaved changes, a name being typed, a
+  recording, a bounce, imports (up to 10 minutes with nothing new), an open dialog, a held mouse button, a focused
+  text field, and a request of the control channel being carried out. Not for the sound just playing, which loses
+  nothing and can't be stopped from under the card. Something new that a close would lose goes there, if it ends by itself or is on the screen for the person to end. The offer gives way to the
   app's own questions (`updates_ui::step_aside`).
   When Windows ends the session nothing is asked and no close is refused: `save_for_session_end` writes the recovery
   copy, the takes and the preferences, each part with a deadline. It runs from the window's thread, so while a native

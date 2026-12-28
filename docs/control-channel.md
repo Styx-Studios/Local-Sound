@@ -52,7 +52,7 @@ when it had them, but never with a token you chose: any program can read a comma
 generated token, in the file. With `--control 0` the port is a new one too. A client that keeps a token must read the
 file again; start the app yourself after an update to have your own token back.
 
-An update that is accepted waits while the app has open work: unsaved changes, playback, a take, a bounce, an import, a
+An update that is accepted waits while the app has open work: unsaved changes, a take, a bounce, an import, a
 dialog, a field in use, and a request of this channel still being carried out.
 
 ## What stops the app

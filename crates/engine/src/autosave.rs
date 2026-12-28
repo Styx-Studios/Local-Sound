@@ -449,8 +449,7 @@ mod tests {
     use serde_json::json;
 
     fn folder(name: &str) -> PathBuf {
-        let dir = localsound_testkit::scratch(name);
-        dir
+        localsound_testkit::scratch(name)
     }
 
     /// Moves a saved session file's mtime a second into the past. Filesystems with coarse

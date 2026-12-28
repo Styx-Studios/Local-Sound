@@ -409,6 +409,32 @@ fn an_offer_waits_for_the_dialog_on_the_screen() {
     }
 }
 
+/// The offer comes up when the person pauses. One that still waits for that is not on the screen, and a dialog opened
+/// meanwhile does not lose it.
+#[test]
+fn an_offer_that_waits_for_a_pause_is_not_lost_to_a_dialog() {
+    let mut window = Window::new(Engine::default());
+    let (found, wait) = std::sync::mpsc::channel();
+    updates_ui::find_for_test(&mut window.app, &window.dir, wait);
+    found.send(()).unwrap();
+    // More than the check's thread needs to say so.
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_millis(500) {
+        window.press(Key::F20, Modifiers::NONE);
+        assert!(!window.card(), "over the typing");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    window.app.dialogs.open_rename_track(localsound_model::TrackId(1), "Vox");
+    window.frames(2);
+    window.app.dialogs.open = None;
+    let start = Instant::now();
+    while !window.card() {
+        assert!(start.elapsed() < Duration::from_secs(30), "the offer was lost");
+        window.frames(1);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 /// A dialog that is there from the start holds the offer, not the window's lock: without it the update of another
 /// window would take this one for closed.
 #[test]

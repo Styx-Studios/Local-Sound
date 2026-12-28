@@ -125,6 +125,8 @@ fn a_number_being_typed_goes_to_no_other_session() {
         open_twin(&mut h, &twin, setup);
         let opened = h.state().engine.session().clone();
         steps(&mut h);
+        // The person goes on typing.
+        write(&mut h, "8");
         press(&mut h, Key::Enter, Modifiers::NONE);
         // Enter with no field left to take it adds a marker.
         let mut now = h.state().engine.session().clone();

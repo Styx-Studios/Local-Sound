@@ -682,6 +682,9 @@ mod tests {
         r.feed(&[0.5; 480]);
         assert!(r.settled(&r.settle(), Instant::now() + Duration::from_secs(30)));
         assert_eq!(decode(&path), [vec![0.5; 480]], "well before the header's next second");
+        // Reading it back is not enough: a reader takes a header that says nothing for "to the end of the file".
+        let header = localsound_audio_io::wav_float_header(1, 48_000, 480).unwrap();
+        assert!(std::fs::read(&path).unwrap().starts_with(&header), "the header says how much is there");
         r.feed(&[0.25; 480]);
         let (takes, problem) = r.finish();
         assert_eq!((takes, problem), (vec![(TrackId(1), path.clone())], None));

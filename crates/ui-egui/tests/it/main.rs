@@ -60,6 +60,7 @@ mod track_list;
 mod track_name_menu;
 mod trackpad;
 mod tracks_scroll_bar;
+mod typed_names;
 mod waveform;
 mod window_shortcuts;
 mod zoom_toggle;

@@ -9,6 +9,7 @@ impl SoundApp {
         // Note indices and gestures belong to the old session's clips (#443); every document
         // replacement (run, Recover, a session the browser read) goes through here.
         self.midi = midi_editor::MidiEditorState::default();
+        self.typed = None;
     }
 
     /// The session is modified: autosave and close keep a copy of it.
@@ -38,7 +39,8 @@ impl SoundApp {
             return;
         }
         self.autosaved_rev = self.engine.revision;
-        if !self.engine.is_dirty() {
+        // The folder also holds the plan of a recording, which a session with no other change needs as much.
+        if !self.engine.is_dirty() && self.take_plan.is_none() {
             self.release_autosave(false);
         } else if let Some(root) = self.autosave_dir.clone() {
             self.queue_autosave(root);
@@ -47,9 +49,15 @@ impl SoundApp {
 
     /// Hand the session to the autosaver for its folder under `root`.
     pub(super) fn queue_autosave(&mut self, root: std::path::PathBuf) {
+        self.queue_autosave_of(self.engine.session_arc(), root);
+    }
+
+    /// [`Self::queue_autosave`] for `session`, the open one or a copy of it with more in it.
+    pub(super) fn queue_autosave_of(&mut self, session: std::sync::Arc<localsound_model::Session>, root: std::path::PathBuf) {
         self.autosaved_rev = self.engine.revision;
+        self.last_copy = None;
         let w = self.autosaver.get_or_insert_with(|| localsound_engine::autosave::Autosaver::new(root));
-        w.write(self.engine.session_arc(), self.engine.path.clone(), self.take_plan.clone());
+        w.write(session, self.engine.path.clone(), self.take_plan.clone());
     }
 
     /// Write the session to its own folder under `root` and wait for it; false when that failed.
@@ -79,6 +87,7 @@ impl SoundApp {
     /// launch, unless the user quit with Local Sound's Quit; a take still recording is finished
     /// and always stays.
     pub fn close_autosave(&mut self) {
+        self.save_typed();
         let recording = self.engine.transport.recording;
         if recording {
             self.stop_play();

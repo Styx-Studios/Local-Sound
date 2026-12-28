@@ -41,6 +41,10 @@ pub enum Trouble {
     Disk(String),
 }
 
+/// A request of [`Recorder::settle`]: its number, or `None` when nothing was recording.
+#[derive(Debug)]
+pub struct Settling(Option<u64>);
+
 /// Single-producer single-consumer FIFO of samples (input callback → writer thread). The slots
 /// are atomics, so it needs no lock and no `unsafe`.
 struct CaptureRing {
@@ -95,12 +99,17 @@ struct Shared {
     fault: AtomicU8,
     /// The first failure writing a take, until it's reported.
     failed: Mutex<Option<String>>,
+    /// How many times the takes were asked to be whole on the disk ([`Recorder::settle`]), and the last of those the
+    /// writer did.
+    settle: AtomicU64,
+    settled: AtomicU64,
 }
 
 impl Shared {
     fn new(ring: CaptureRing) -> Shared {
         let (beats, fault, failed) = (AtomicU64::new(0), AtomicU8::new(0), Mutex::new(None));
-        Shared { armed: AtomicBool::new(false), ring, dropped: AtomicUsize::new(0), beats, fault, failed }
+        let (settle, settled) = (AtomicU64::new(0), AtomicU64::new(0));
+        Shared { armed: AtomicBool::new(false), ring, dropped: AtomicUsize::new(0), beats, fault, failed, settle, settled }
     }
 
     /// Run the input callback's `work`. After a panic in it, the input is broken and does
@@ -362,6 +371,26 @@ impl Recorder {
         (frames as u64).saturating_mul(1000) / u64::from(self.sample_rate.max(1))
     }
 
+    /// Ask for the takes being recorded to be whole on the disk, all the input so far in them and in their headers,
+    /// without stopping them. Returns at once; [`Recorder::settled`] waits for it.
+    pub fn settle(&self) -> Settling {
+        Settling(self.writer.is_some().then(|| self.shared.settle.fetch_add(1, Ordering::AcqRel) + 1))
+    }
+
+    /// Whether what `asked` stands for is done, waiting for it until `deadline`.
+    pub fn settled(&self, asked: &Settling, deadline: Instant) -> bool {
+        let Some(n) = asked.0 else { return true };
+        loop {
+            if self.shared.settled.load(Ordering::Acquire) >= n {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
     pub fn finish(&mut self) -> Takes {
         self.shared.armed.store(false, Ordering::Release);
         let (takes, problem) = self.writer.take().and_then(|(w, _)| w.join().ok()).unwrap_or_default();
@@ -382,6 +411,8 @@ fn write_takes(shared: &Shared, mut takes: Vec<TakeWriter>, channels: usize) -> 
     let (mut block, mut header_written, mut reported) = (Vec::new(), Instant::now(), false);
     loop {
         let stopping = !shared.armed.load(Ordering::Acquire);
+        // Read before the ring, so the input that came before the request is in what this turn writes.
+        let settle = shared.settle.load(Ordering::Acquire);
         // The ring holds interleaved samples and a pop can end mid-frame: write whole frames and
         // keep the remainder for the next pop, so channels never shift.
         shared.ring.pop_all(&mut block);
@@ -391,6 +422,11 @@ fn write_takes(shared: &Shared, mut takes: Vec<TakeWriter>, channels: usize) -> 
         if !reported && let Some(e) = takes.iter().find_map(|t| t.error.clone()) {
             *shared.failed.lock().unwrap_or_else(PoisonError::into_inner) = Some(e);
             reported = true;
+        }
+        if settle != shared.settled.load(Ordering::Relaxed) {
+            header_written = Instant::now();
+            takes.iter_mut().for_each(TakeWriter::settle);
+            shared.settled.store(settle, Ordering::Release);
         }
         if stopping {
             break;
@@ -479,6 +515,15 @@ impl TakeWriter {
         let f = &mut self.file;
         if let Err(e) = f.seek(SeekFrom::Start(0)).and_then(|_| f.write_all(&header)).and_then(|()| f.seek(SeekFrom::End(0))) {
             self.fail(e);
+        }
+    }
+
+    /// Make the file whole on the disk as it is now. A disk that can't be told to write through is no reason to stop
+    /// the take.
+    fn settle(&mut self) {
+        self.write_header();
+        if let Err(e) = self.file.sync_all() {
+            log::warn!("{}: not known to be on the disk: {e}", self.path.display());
         }
     }
 
@@ -623,6 +668,41 @@ mod tests {
         assert_eq!((done.len(), problem), (2, None));
         assert_eq!(decode(&done[0].1), vec![channel(1), channel(2)]);
         assert_eq!(decode(&done[1].1), vec![[vec![0.5; 100], vec![0.25; 50], channel(0)].concat()]);
+    }
+
+    /// The computer can go off right after the end of a session is announced: the file is a whole WAV file by then,
+    /// and the take goes on if the end is called off.
+    #[test]
+    fn settling_puts_the_input_so_far_under_the_header_and_the_take_goes_on() {
+        let dir = localsound_testkit::scratch("settled-take");
+        let path = dir.join("Vox_01.wav");
+        let mut r = Recorder::fed(48_000, 1);
+        assert!(r.settled(&r.settle(), Instant::now()), "nothing to wait for without a take");
+        r.arm(vec![(TrackId(1), vec![0], path.clone())]).unwrap();
+        r.feed(&[0.5; 480]);
+        assert!(r.settled(&r.settle(), Instant::now() + Duration::from_secs(30)));
+        assert_eq!(decode(&path), [vec![0.5; 480]], "well before the header's next second");
+        r.feed(&[0.25; 480]);
+        let (takes, problem) = r.finish();
+        assert_eq!((takes, problem), (vec![(TrackId(1), path.clone())], None));
+        assert_eq!(decode(&path), [[vec![0.5; 480], vec![0.25; 480]].concat()]);
+    }
+
+    /// A disk that doesn't answer holds nobody past the deadline.
+    #[test]
+    fn settling_gives_up_at_the_deadline() {
+        let shared = Arc::new(Shared::new(CaptureRing::new(64)));
+        let mut r = recorder(&shared);
+        // A writer that never gets to it.
+        let (done, wait) = std::sync::mpsc::channel::<()>();
+        let stuck = std::thread::spawn(move || {
+            let _ = wait.recv();
+            Takes::default()
+        });
+        r.writer = Some((stuck, Vec::new()));
+        assert!(!r.settled(&r.settle(), Instant::now() + Duration::from_millis(20)));
+        drop(done);
+        r.finish();
     }
 
     #[test]

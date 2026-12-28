@@ -28,6 +28,7 @@ mod switch;
 use env::Env;
 use localsound_audio_io::FileFormat;
 use localsound_engine::Engine;
+use localsound_ui_egui::theme::ThemeMode;
 use localsound_ui_egui::{Services, SoundApp, UiState, dialogs};
 use std::sync::Arc;
 
@@ -41,6 +42,8 @@ struct App {
     frame: craft_window::Frame,
     /// Closes the control channel when the app ends.
     control: control_server::Handle,
+    /// The theme in the preferences file.
+    saved_theme: ThemeMode,
     #[cfg(target_os = "macos")]
     menu: Option<native_menu::NativeMenu>,
 }
@@ -124,8 +127,11 @@ impl eframe::App for App {
             self.sound.ui.window_size = (r.size() * ctx.zoom_factor()).round().into();
         }
         self.sound.ui.ui_scale = self.sound.extra.ui_scale;
-        // Saved now rather than at exit: the recent list matters most after a crash.
-        if self.sound.take_recent_changed() {
+        // Saved now rather than at exit: the recent list matters most after a crash, and a theme that comes back
+        // wrong is the first thing seen.
+        let theme = self.sound.ui.theme;
+        let new_theme = std::mem::replace(&mut self.saved_theme, theme) != theme;
+        if self.sound.take_recent_changed() || new_theme {
             save_prefs(&self.env, &self.sound.ui);
         }
         // With the system menu bar there is no egui bar showing the window and dirty state, so the
@@ -154,6 +160,13 @@ impl eframe::App for App {
         }
         self.sound.guarded(|app| app.ui(ui));
     }
+    /// Windows signs out, restarts or shuts down. Only this comes: no close, no question, no `on_exit`.
+    fn on_session_end(&mut self, ending: &eframe::SessionEnding) {
+        session_end(&mut self.sound, &self.env, ending.phase);
+        if let Some(logger) = self.logger {
+            logger.report_audio_thread();
+        }
+    }
     fn on_exit(&mut self) {
         // First, and here: the system Quit (⌘Q) never comes back to `main`, which closes it too.
         self.control.close();
@@ -165,6 +178,15 @@ impl eframe::App for App {
         // The system Quit (⌘Q) ends the process from inside the event loop, so `run_native` never
         // returns: release the player here.
         self.sound.player = None;
+    }
+}
+
+/// What one phase of the end of the computer's session does. The window, the player and the control channel stay as
+/// they are: the end can still be called off.
+fn session_end(sound: &mut SoundApp, env: &Env, phase: eframe::SessionEndPhase) {
+    match phase {
+        eframe::SessionEndPhase::Query | eframe::SessionEndPhase::Ending => sound.save_for_session_end(|ui| save_prefs(env, ui)),
+        eframe::SessionEndPhase::Cancelled => sound.session_end_cancelled(),
     }
 }
 
@@ -417,6 +439,7 @@ fn main() -> std::process::ExitCode {
             app.leftovers = app.autosave_dir.as_deref().map(localsound_engine::autosave::leftovers).unwrap_or_default();
             app.preset_dir = env.config_dir.as_ref().map(|d| d.join("Presets"));
             app.extra.ui_scale = prefs.ui_scale;
+            let saved_theme = prefs.theme;
             app.ui = prefs;
             if let Some(requests) = requests {
                 app = app.with_control(requests.attach(&cc.egui_ctx));
@@ -442,6 +465,7 @@ fn main() -> std::process::ExitCode {
                 env,
                 frame,
                 control: handle,
+                saved_theme,
                 #[cfg(target_os = "macos")]
                 menu,
             }))
@@ -469,7 +493,69 @@ fn sane_window_size([w, h]: [f32; 2]) -> [f32; 2] {
 
 #[cfg(test)]
 mod tests {
-    use super::set_title;
+    use super::{App, Env, load_prefs, session_end, set_title};
+    use eframe::SessionEndPhase::{Cancelled, Ending, Query};
+    use localsound_ui_egui::theme::ThemeMode;
+    use localsound_ui_egui::{Services, SoundApp};
+
+    /// The end of the session calls neither the close nor `on_exit`: what they write is written here.
+    #[test]
+    fn the_end_of_the_session_writes_the_work_and_the_preferences() {
+        let dir = localsound_testkit::scratch("session-end");
+        let env = Env { config_dir: Some(dir.clone()), ..Env::default() };
+        for phase in [Query, Ending] {
+            let mut sound = SoundApp::new(localsound_engine::Engine::default(), None, Services::default());
+            let autosave = dir.join(format!("Autosave {phase:?}"));
+            sound.autosave_dir = Some(autosave.clone());
+            sound.engine.execute("track.new", &serde_json::json!({"name": "Vox"})).unwrap();
+            sound.ui.theme = if phase == Query { ThemeMode::Light } else { ThemeMode::System };
+            sound.ui.window_size = [1111.0, 777.0];
+            session_end(&mut sound, &env, phase);
+            let saved = load_prefs(&env).unwrap();
+            assert_eq!((saved.theme, saved.window_size), (sound.ui.theme, [1111.0, 777.0]), "{phase:?}");
+            assert_eq!(std::fs::read_dir(&autosave).unwrap().count(), 1, "{phase:?}");
+            assert!(sound.engine.is_dirty() && !sound.quit_requested, "{phase:?}: nothing the app couldn't go on from");
+        }
+        std::fs::remove_file(dir.join("ui.json")).unwrap();
+        let mut sound = SoundApp::new(localsound_engine::Engine::default(), None, Services::default());
+        session_end(&mut sound, &env, Cancelled);
+        assert!(load_prefs(&env).is_none(), "an end called off has nothing to write");
+    }
+
+    /// The end of the session may come without a word, and a crash always does: the theme is saved when it is chosen.
+    #[test]
+    fn a_new_theme_is_saved_at_once() {
+        let env = Env { config_dir: Some(localsound_testkit::scratch("theme")), ..Env::default() };
+        let mut app = App {
+            sound: SoundApp::new(localsound_engine::Engine::default(), None, Services::default()),
+            logger: None,
+            env: env.clone(),
+            frame: craft_window::Frame::Desktop,
+            control: crate::control_server::Handle::default(),
+            saved_theme: ThemeMode::Dark,
+            #[cfg(target_os = "macos")]
+            menu: None,
+        };
+        let ctx = egui::Context::default();
+        let mut tick = |theme| {
+            app.sound.ui.theme = theme;
+            let mut frame = eframe::Frame::_new_kittest();
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| eframe::App::logic(&mut app, ui.ctx(), &mut frame));
+            out.textures_delta.clear();
+            load_prefs(&env).map(|ui| ui.theme)
+        };
+        assert_eq!(tick(ThemeMode::Dark), None, "nothing new to save");
+        assert_eq!(tick(ThemeMode::Light), Some(ThemeMode::Light));
+        assert_eq!(tick(ThemeMode::Dark), Some(ThemeMode::Dark));
+    }
+
+    /// `eframe` calls the app's own hook, and that is where the phases go.
+    #[test]
+    fn the_window_hands_the_end_of_the_session_over() {
+        let main = include_str!("main.rs");
+        let hook = main.split("fn on_session_end(").nth(1).unwrap().split("\n    }\n").next().unwrap();
+        assert!(hook.contains("session_end(&mut self.sound, &self.env, ending.phase);"), "{hook}");
+    }
 
     #[test]
     fn the_app_id_is_reverse_dns_and_matches_the_packaging_names() {

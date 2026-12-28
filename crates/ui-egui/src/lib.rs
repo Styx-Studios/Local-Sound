@@ -57,6 +57,7 @@ pub use panels::windows;
 mod app;
 mod services;
 mod state;
+mod typed;
 
 #[cfg(test)]
 use app::{automation_step_due, failed_plugin_status};
@@ -279,6 +280,8 @@ pub struct SoundApp {
     autosaver: Option<localsound_engine::autosave::Autosaver>,
     /// The document revision last handed to the autosaver (0 once that autosave is stale).
     autosaved_rev: u64,
+    /// The copy the end of the computer's session wrote, until another autosave replaces it.
+    last_copy: Option<app::closing::LastCopy>,
     /// Unsaved work that earlier runs left in the autosave folder, offered for recovery.
     pub leftovers: Vec<localsound_engine::autosave::Leftover>,
     /// The document revision last autosaved after a caught panic.
@@ -287,6 +290,8 @@ pub struct SoundApp {
     pub preset_dir: Option<std::path::PathBuf>,
     last_autosave: Option<std::time::Instant>,
     pub dialogs: dialogs::Dialogs,
+    /// The name being typed in a list, not saved yet.
+    typed: Option<typed::Typed>,
     pub(crate) updates_rt: updates_ui::Runtime,
     pub meters: HashMap<TrackId, MeterDisplay>,
     pub main_meter: MeterDisplay,

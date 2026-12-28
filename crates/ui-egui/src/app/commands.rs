@@ -6,6 +6,10 @@ impl SoundApp {
         if matches!(id, "session.new" | "session.open" | "session.close" | "session.revert") && bounce::refuses_session_switch(self) {
             return Err(self.ui.status.clone());
         }
+        // Undo, Save and every edit come after the name typed before them. A query changes nothing and leaves it alone.
+        if localsound_engine::find_command(id).is_some_and(|c| c.journal) {
+            self.save_typed();
+        }
         if let Some(r) = menus::run_ui_command(self, id, &params) {
             return r;
         }

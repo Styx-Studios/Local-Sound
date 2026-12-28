@@ -58,6 +58,32 @@ pub enum Dialog {
     SaveChanges { then: (String, Value) },
 }
 
+impl Dialog {
+    /// The command that gives the name typed in a rename dialog, when it is a new one: OK runs it, and the end of the
+    /// computer's session keeps it.
+    pub(crate) fn typed_name(&self, s: &Session) -> Option<(String, Value)> {
+        let (now, typed, command) = match self {
+            Dialog::RenameTrack { id, name } => (&s.track(*id)?.name, name, rename_track(*id, name)),
+            Dialog::RenameClip { id, name } => (&s.find_clip(*id)?.1.name, name, rename_clip(*id, name)),
+            Dialog::RenameMarker { id, name } => (&s.markers.iter().find(|m| m.id == *id)?.name, name, rename_marker(*id, name)),
+            _ => return None,
+        };
+        (now != typed).then_some(command)
+    }
+}
+
+fn rename_track(id: TrackId, name: &str) -> (String, Value) {
+    ("track.rename".into(), json!({"track": id.0, "name": name}))
+}
+
+fn rename_clip(id: ClipId, name: &str) -> (String, Value) {
+    ("clip.rename".into(), json!({"clip": id.0, "name": name}))
+}
+
+fn rename_marker(id: localsound_model::MarkerId, name: &str) -> (String, Value) {
+    ("markers.edit".into(), json!({"id": id.0, "rename": name}))
+}
+
 /// The Clip Looping dialog's choice of how far a clip is looped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoopBy {
@@ -511,19 +537,19 @@ pub fn show(app: &mut SoundApp, ctx: &egui::Context) {
                 Dialog::RenameTrack { id, name } => {
                     name_field(ui, name);
                     if buttons(ui, "OK", enter) {
-                        action = Some(("track.rename".into(), json!({"track": id.0, "name": name})));
+                        action = Some(rename_track(*id, name));
                     }
                 }
                 Dialog::RenameClip { id, name } => {
                     name_field(ui, name);
                     if buttons(ui, "OK", enter) {
-                        action = Some(("clip.rename".into(), json!({"clip": id.0, "name": name})));
+                        action = Some(rename_clip(*id, name));
                     }
                 }
                 Dialog::RenameMarker { id, name } => {
                     name_field(ui, name);
                     if buttons(ui, "OK", enter) {
-                        action = Some(("markers.edit".into(), json!({"id": id.0, "rename": name})));
+                        action = Some(rename_marker(*id, name));
                     }
                 }
                 Dialog::ClearClips { clips, sources, message } => {

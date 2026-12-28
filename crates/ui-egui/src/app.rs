@@ -7,6 +7,7 @@ use super::{
 };
 
 mod audio;
+pub(crate) mod closing;
 mod commands;
 mod control;
 mod files;
@@ -48,11 +49,13 @@ impl SoundApp {
             autosave_dir: None,
             autosaver: None,
             autosaved_rev: 0,
+            last_copy: None,
             leftovers: Vec::new(),
             panic_rev: 0,
             preset_dir: None,
             last_autosave: None,
             dialogs: dialogs::Dialogs::default(),
+            typed: None,
             updates_rt: updates_ui::Runtime::default(),
             meters: HashMap::new(),
             main_meter: MeterDisplay::default(),
@@ -334,6 +337,7 @@ impl SoundApp {
         palette::show(self, &ctx);
         dialogs::show(self, &ctx);
         updates_ui::show(self, &ctx);
+        self.save_typed_when_left(&ctx);
         // The sampler's drop rects are current now, so route any captured drop in this pass.
         self.route_dropped_files();
         // The pass that actually received the injected events has already dispatched their widget

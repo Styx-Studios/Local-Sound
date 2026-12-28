@@ -32,8 +32,11 @@ enum Job {
     Write(Arc<Session>, Option<String>, Option<Recording>),
     /// Done with the session's folder: keep it for the next launch, or delete it.
     Close(bool),
-    Flush(Sender<std::result::Result<(), String>>),
+    Flush(Sender<Written>),
 }
+
+/// How a write went.
+type Written = std::result::Result<(), String>;
 
 impl Autosaver {
     /// A writer for autosave folders under `root`.
@@ -62,9 +65,24 @@ impl Autosaver {
     /// Wait until everything handed over so far is done. A failure returned here isn't reported
     /// again by `failure`.
     pub fn flush(&self) -> Result<()> {
+        self.flushed(|done| done.recv().unwrap_or_else(|_| Err(STOPPED.into())))
+    }
+
+    /// [`Autosaver::flush`] for a caller that can't wait on the disk for longer than `limit`: an error then, and what
+    /// was handed over goes on being written for as long as the process lives.
+    pub fn flush_within(&self, limit: Duration) -> Result<()> {
+        self.flushed(|done| {
+            done.recv_timeout(limit).unwrap_or_else(|e| match e {
+                RecvTimeoutError::Timeout => Err(format!("still being written after {} ms", limit.as_millis())),
+                RecvTimeoutError::Disconnected => Err(STOPPED.into()),
+            })
+        })
+    }
+
+    fn flushed(&self, wait: impl FnOnce(&Receiver<Written>) -> Written) -> Result<()> {
         let (tx, rx) = channel();
         self.send(Job::Flush(tx));
-        let done = rx.recv().unwrap_or_else(|_| Err(STOPPED.into()));
+        let done = wait(&rx);
         if done.is_err() {
             self.failure();
         }
@@ -103,7 +121,7 @@ struct Writer {
     pending: Option<(Arc<Session>, Option<String>, Option<Recording>)>,
     last: Option<Instant>,
     /// How the newest write into the open folder went, for `Flush`.
-    written: std::result::Result<(), String>,
+    written: Written,
 }
 
 impl Writer {
@@ -540,6 +558,29 @@ mod tests {
         let mut r = Engine::default();
         recover(&mut r, &leftovers(&root)[0]).unwrap();
         assert_eq!(r.session().sources.len(), 6);
+    }
+
+    /// The end of the session can't wait on a slow disk: the flush gives up in time, and the copy is written all the
+    /// same.
+    #[test]
+    fn a_flush_with_a_limit_gives_up_on_time_and_the_copy_is_still_written() {
+        let root = folder("autosave-limit");
+        // A writer that hasn't started yet stands for a disk that doesn't answer.
+        let (jobs, waiting) = channel();
+        let failure = Arc::new(Mutex::new(None));
+        let writer = Writer { root: root.clone(), failure: Arc::clone(&failure), folder: None, pending: None, last: None, written: Ok(()) };
+        let mut w = Autosaver { jobs: Some(jobs), thread: None, failure };
+        let mut e = Engine::default();
+        record(&mut e, 0.5);
+        w.write(e.session_arc(), None, None);
+        let refused = w.flush_within(Duration::from_millis(20)).unwrap_err().to_string();
+        assert!(refused.contains("still being written"), "{refused}");
+        assert_eq!(w.failure(), None, "a slow disk hasn't failed");
+        w.thread = Some(std::thread::spawn(move || writer.run(&waiting)));
+        w.flush_within(Duration::from_secs(30)).unwrap();
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
+        drop(w);
+        assert_eq!(leftovers(&root).len(), 1);
     }
 
     /// Autosaves are unsaved work: on Unix the folders the autosaver makes are owner-only, and an

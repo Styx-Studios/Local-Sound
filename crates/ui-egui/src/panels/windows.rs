@@ -678,16 +678,10 @@ pub fn io_setup(app: &mut SoundApp, ctx: &egui::Context) {
     let mut open = app.ui.show_io_setup;
     win(ctx, &mut open, "I/O Setup", vec2(420.0, 300.0), |ui| {
         ui.label(egui::RichText::new("Busses").strong());
-        let busses: Vec<(String, String)> = app.engine.session().busses.iter().map(|b| (b.name.clone(), b.format.label().to_string())).collect();
+        let busses: Vec<_> = app.engine.session().busses.iter().map(|b| (b.id, b.name.clone(), b.format.label())).collect();
         egui::Grid::new("busses").num_columns(3).striped(true).show(ui, |ui| {
-            for (name, fmt) in busses {
-                let key = egui::Id::unique(("bus_name", name.clone()));
-                let mut edit: String = ui.ctx().memory(|m| m.data.get_temp(key)).unwrap_or_else(|| name.clone());
-                let r = crate::widgets::named_text_field(ui.text_edit_singleline(&mut edit), &format!("Bus name: {name}"));
-                ui.ctx().memory_mut(|m| m.data.insert_temp(key, edit.clone()));
-                if r.lost_focus() && edit != name {
-                    let _ = app.run("setup.io", json!({"action": "rename_bus", "name": name, "new_name": edit}));
-                }
+            for (id, name, fmt) in busses {
+                crate::typed::field(app, ui, crate::typed::Owner::Bus(id), &name, &format!("Bus name: {name}"), None);
                 ui.label(fmt);
                 if ui.small_button("Delete").clicked() {
                     let _ = app.run("setup.io", json!({"action": "delete_bus", "name": name}));

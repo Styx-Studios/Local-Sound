@@ -215,4 +215,20 @@ fn a_preset_is_saved_whole_and_its_name_is_not_offered_for_another_plugin() {
     assert_eq!(files.len(), 1, "{files:?}");
     let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&files[0]).unwrap()).unwrap();
     assert_eq!(saved["plugin"], "compressor");
+
+    // The new one can't be written whole: a folder is where it would be before it takes the old one's place.
+    let kept = std::fs::read(&files[0]).unwrap();
+    let preset = files[0].file_stem().unwrap().to_str().unwrap();
+    std::fs::create_dir(folder.join(format!("{preset}.json.tmp"))).unwrap();
+    h.state_mut().run("mix.insert_params", json!({"track": vox.0, "slot": 0, "params": {"threshold": -33.0}})).unwrap();
+    steps(&mut h);
+    h.get_by_label("Presets v").click();
+    steps(&mut h);
+    let offered = |h: &Harness<'_, SoundApp>, name: &str| h.query(by().role(Role::Button).label(name)).is_some();
+    assert!(offered(&h, preset));
+    assert!(!offered(&h, &format!("{preset}.json")), "what a crash left is no preset");
+    h.get(by().role(Role::Button).label("Save")).click();
+    steps(&mut h);
+    assert!(h.state().ui.status.starts_with("Could not save the preset"), "{}", h.state().ui.status);
+    assert_eq!(std::fs::read(&files[0]).unwrap(), kept, "the preset that was there is as it was");
 }

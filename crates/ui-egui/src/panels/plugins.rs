@@ -160,9 +160,15 @@ fn preset_menu(
         ui.label("User presets need the desktop app.");
         return;
     };
+    // Presets alone: a crash while one was written leaves its `.json.tmp` beside them.
     let mut names: Vec<String> = std::fs::read_dir(&dir)
-        .map(|rd| rd.flatten().filter_map(|e| e.path().file_stem().and_then(std::ffi::OsStr::to_str).map(str::to_string)).collect())
-        .unwrap_or_default();
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|file| file.extension().is_some_and(|e| e == "json"))
+        .filter_map(|file| Some(file.file_stem()?.to_str()?.to_owned()))
+        .collect();
     names.sort();
     for n in &names {
         if ui.button(n).clicked() {

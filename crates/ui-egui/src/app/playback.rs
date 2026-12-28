@@ -329,6 +329,8 @@ impl SoundApp {
                     // The old capture belongs to the replaced document, never to the new one.
                     self.recorder = None;
                     self.recorder_failed = false;
+                    // Nor its plan: the autosave would offer to recover the take into the new one.
+                    self.take_plan = None;
                     self.punch = None;
                     self.gesture = None;
                     self.touched.clear();

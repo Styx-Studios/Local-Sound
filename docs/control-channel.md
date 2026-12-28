@@ -82,6 +82,11 @@ without a channel.
   object, get one error reply and end the connection; nothing after it runs.
 - While the card of an update or a bounce is on the screen, the keys and the text that `ui.key` and `ui.text` send
   are the card's or nobody's, as from the keyboard.
+- While the app records, `session.new`, `session.open`, `session.close`, `session.revert` and the command `app.quit`
+  are refused with `stop recording first`: send `transport.stop`, which acts in the next frame, and then the command.
+  Without a recording they run at once, without asking to save. `ui.menu.invoke` does what the menu does instead: it
+  stops the recording, keeps the take and asks to save. The method `app.quit` closes the app with the take in the
+  recovery copy. A bounce refuses the four `session.` commands too, until it ends.
 - Requests are answered by the window, between frames. One that comes before the window is there waits for it. After
   80 seconds the reply is `timeout`; the app may still run that request later, so look at the session before you
   send it again. An app that closes with a request in hand answers `the app dropped the request`, or just closes the

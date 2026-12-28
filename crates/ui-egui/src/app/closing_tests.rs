@@ -1,5 +1,6 @@
 use super::*;
 use crate::Services;
+use crate::control::ControlRequest;
 use localsound_engine::Engine;
 use localsound_engine::autosave::{leftovers, recover};
 use localsound_model::MarkerId;
@@ -193,4 +194,55 @@ fn the_plan_of_a_recording_stays_while_the_session_has_no_other_change() {
     app.autosaver.as_ref().unwrap().flush().unwrap();
     let plan = copies(&root).remove(0).with_file_name("recording.json");
     assert!(plan.is_file());
+}
+
+/// One frame of the app's logic, with no window.
+fn frame(app: &mut SoundApp) {
+    let _ = egui::Context::default().run_logic(&egui::RawInput::default(), |ctx| app.logic(ctx));
+}
+
+/// The channel runs commands without the question the menus ask first, so the engine's own refusal is what keeps a take.
+#[test]
+fn the_control_channel_never_replaces_a_session_that_records() {
+    let root = localsound_testkit::scratch("Autosave");
+    let mut app = recording(&root);
+    frame(&mut app);
+    app.autosaver.as_ref().unwrap().flush().unwrap();
+    let plan = copies(&root).remove(0).with_file_name("recording.json");
+    let planned = std::fs::read(&plan).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.control_rx = Some(rx);
+    for id in ["session.new", "session.open", "session.close", "session.revert", "app.quit"] {
+        let (request, reply) = ControlRequest::new("engine.execute", json!({"command": id, "params": {"path": "Other.localsound"}}));
+        tx.send(request).unwrap();
+        frame(&mut app);
+        let reply = reply.try_recv().unwrap();
+        assert_eq!(reply["ok"], false, "{id}: {reply}");
+        assert!(reply["error"].as_str().unwrap().contains("stop recording first"), "{id}: {reply}");
+    }
+    assert!(app.engine.transport.recording && !app.quit_requested);
+    app.autosaver.as_ref().unwrap().flush().unwrap();
+    assert_eq!(std::fs::read(&plan).unwrap(), planned, "a crash still recovers the take");
+    app.recorder.as_ref().unwrap().feed(&[0.5; 4_800]);
+    app.run("transport.stop", json!({})).unwrap();
+    app.handle_transport(0.0);
+    let clips: Vec<_> = app.engine.session().track_by_name("Vox").unwrap().clips().iter().map(|c| (c.start, c.length)).collect();
+    assert_eq!(clips, [(0, 4_800)]);
+}
+
+/// No command does it, but a session replaced under a recording takes the plan of the take with it.
+#[test]
+fn a_session_replaced_under_a_recording_leaves_nothing_to_recover() {
+    let root = localsound_testkit::scratch("Autosave");
+    let mut app = recording(&root);
+    frame(&mut app);
+    app.autosaver.as_ref().unwrap().flush().unwrap();
+    assert_eq!(copies(&root).len(), 1);
+    app.engine.replace_session(localsound_model::Session::default());
+    frame(&mut app);
+    app.autosaver.as_ref().unwrap().flush().unwrap();
+    assert_eq!(copies(&root).len(), 0, "the new session has nothing unsaved");
+    app.save_for_session_end(|_| {});
+    assert_eq!(copies(&root).len(), 0);
+    assert!(leftovers(&root).is_empty());
 }

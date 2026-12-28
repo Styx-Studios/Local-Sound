@@ -138,20 +138,19 @@ fn a_name_being_typed_is_in_the_copy_and_not_in_the_session_that_goes_on() {
     assert_eq!(recovered(app, &root).session().markers[0].name, "Chorus", "and the next end is written again");
 }
 
-/// Recover replaces the session without a command, which would save the name first.
+/// Every way to replace the session saves the name first. One that forgot loses it, and does not write it on the
+/// session it opened, whose items have the same numbers.
 #[test]
-fn a_name_being_typed_never_lands_on_the_recovered_session() {
-    let root = localsound_testkit::scratch("Autosave");
-    let mut last_run = app(&root);
-    last_run.engine.execute("markers.add", &json!({"name": "Theirs"})).unwrap();
-    last_run.save_for_session_end(|_| {});
-    drop(last_run);
-    let mut app = app(&root);
+fn a_name_still_being_typed_goes_with_its_session() {
+    let mut app = app(&localsound_testkit::scratch("Autosave"));
     app.typed = Some(crate::typed::typed_for_test("Mine"));
-    app.recover(&leftovers(&root)[0]);
+    let mut other = Engine::default();
+    other.execute("markers.add", &json!({"name": "Theirs"})).unwrap();
+    app.engine.replace_session(other.session().clone());
+    app.document_replaced();
     app.save_typed();
     let markers: Vec<_> = app.engine.session().markers.iter().map(|m| (m.id, m.name.as_str())).collect();
-    assert_eq!(markers, [(MarkerId(1), "Theirs")], "the name was typed for the first marker of the session that is gone");
+    assert_eq!(markers, [(MarkerId(1), "Theirs")]);
 }
 
 /// Every rename dialog names its own kind of thing.

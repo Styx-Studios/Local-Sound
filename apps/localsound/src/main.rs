@@ -478,7 +478,7 @@ fn main() -> std::process::ExitCode {
         Err(error) => {
             // A window that found no graphics was told by `Launch`.
             if opened.get() || !matches!(error, eframe::Error::Wgpu(_)) {
-                audience.ended(opened.get(), &error.to_string());
+                audience.ended(logger, opened.get(), &error.to_string());
             }
             std::process::ExitCode::FAILURE
         }

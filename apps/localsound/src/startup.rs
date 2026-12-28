@@ -5,9 +5,12 @@
 //! script, a program that drives the app through its control channel) gets it there, and never a box that nobody
 //! would close.
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use craft_platform::graphics::{Launch, OpenGlProbe};
+
+use crate::logging::AppLogger;
 
 const APP: &str = "Local Sound";
 
@@ -59,11 +62,20 @@ impl Audience {
     }
 
     /// The window stopped with an error, or never opened for a reason that is not the graphics (those, [`Launch`]
-    /// tells itself).
-    pub(crate) fn ended(&self, opened: bool, why: &str) {
+    /// tells itself). `logger` is this app's, when it could be installed.
+    pub(crate) fn ended(&self, logger: Option<&AppLogger>, opened: bool, why: &str) {
         let what = if opened { "stopped" } else { "could not start" };
-        // On standard error and in the log file.
-        log::error!("{APP} {what}: {why}");
+        if log::log_enabled!(log::Level::Error) {
+            // On standard error and in the log file.
+            log::error!("{APP} {what}: {why}");
+        } else {
+            // `RUST_LOG=off` quiets the log, not the reason the app isn't there.
+            if let Some(logger) = logger {
+                logger.error_in_file(&format!("{APP} {what}: {why}"));
+            }
+            // Not `eprintln!`, which panics when standard error is a closed pipe.
+            let _ = writeln!(std::io::stderr(), "{APP} {what}: {why}");
+        }
         self.tell(|| (format!("{APP} {what}"), with_log(&sentence(why), self.log.as_deref())));
     }
 

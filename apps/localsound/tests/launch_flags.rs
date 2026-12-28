@@ -265,6 +265,21 @@ mod without_a_display {
     }
 
     /// The app opens, with a warning and no control server.
+    /// Not a failure of the graphics, which `Launch` tells by itself: the app says it, whatever the log is set to.
+    #[test]
+    fn why_the_window_did_not_open_is_said_once_even_with_the_log_off() {
+        for filter in ["", "off", "localsound=off", "warn"] {
+            let tmp = TestTokenDir::new("no-display").unwrap();
+            let out = ends(app(&tmp, &[("RUST_LOG", filter)], &[]).env_remove("LOCALSOUND_NO_PREFS"));
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert_eq!(out.status.code(), Some(1), "{filter:?}: {stderr}");
+            let log = std::fs::read_to_string(tmp.path().join("config/logs/localsound.log")).unwrap();
+            for said in [&*stderr, &*log] {
+                assert_eq!(said.matches("Local Sound could not start: ").count(), 1, "{filter:?}: {said}");
+            }
+        }
+    }
+
     #[test]
     fn another_host_in_the_variable_is_ignored() {
         let tmp = TestTokenDir::new("another-host").unwrap();

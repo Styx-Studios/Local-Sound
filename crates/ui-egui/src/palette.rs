@@ -62,6 +62,12 @@ pub fn show(app: &mut SoundApp, ctx: &egui::Context) {
     if !app.ui.show_search {
         return;
     }
+    // Both would read the same keys: a dialog opened over Search, from a menu, takes its place.
+    if app.dialogs.open.is_some() {
+        app.ui.show_search = false;
+        app.palette = PaletteState::default();
+        return;
+    }
     let t = Tokens::current();
     let mut run: Option<String> = None;
     // Under a modal the keys, and the focus, are the modal's.

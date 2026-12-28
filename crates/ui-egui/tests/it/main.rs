@@ -45,6 +45,7 @@ mod sampler_window;
 mod save_as_replace;
 mod save_changes;
 mod scroll_into_view;
+mod search_dialogs;
 mod send_window;
 mod shared_controls;
 mod shortcuts;

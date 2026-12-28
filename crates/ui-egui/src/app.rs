@@ -316,6 +316,7 @@ impl SoundApp {
         // `DragValue` and text completion), so checking afterwards would see them missing, leave
         // the batch pending, and inject the same edit/navigation/cut again next frame.
         let received_synthetic = self.pass_received_synthetic(&ctx);
+        let dialog_was_up = self.dialogs.open.is_some();
         shortcuts::handle(self, &ctx);
         self.sample_drop_targets.clear();
         if !self.native_menu_bar {
@@ -336,6 +337,10 @@ impl SoundApp {
         recovery::show(self, &ctx);
         score_editor::show(self, &ctx);
         palette::show(self, &ctx);
+        // Search and a focused menu item open a dialog on Enter: that press is not an answer to what nobody has seen yet.
+        if !dialog_was_up && self.dialogs.open.is_some() {
+            ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Key { key: egui::Key::Enter, pressed: true, .. })));
+        }
         dialogs::show(self, &ctx);
         updates_ui::show(self, &ctx);
         self.save_typed_when_left(&ctx);

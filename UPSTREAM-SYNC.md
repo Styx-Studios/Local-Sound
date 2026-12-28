@@ -63,7 +63,7 @@ and no longer sends a read-only call again after a lost connection, since its cl
   suite's `craft_platform::graphics::Launch`.
 - **The system is off by default:** the sound device, the updater, the system fonts, the home folder and the desktop's
   theme are turned on by the app's `main` alone, so a ported test that expects them needs the app's own services.
-- **Names in lists** (Memory Locations, I/O Setup) are saved when the field is left, by the item's number
+- **Names in lists** (Memory Locations, I/O Setup) are saved when the field is left, by the item's id
   (`crates/ui-egui/src/typed.rs`), where the upstream looks the item up by its place in the list. The other fields
   that write on an item have ids of their own (`SoundApp::field_id`), and a dialog closes with its session.
 - **The end of the Windows session** and the wait of an update for open work are ours

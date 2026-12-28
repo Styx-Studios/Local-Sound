@@ -77,14 +77,19 @@ changing anything:** the rules below are the summary, not the whole.
   through the normal path, so it waits (`holds_open_work`) for: unsaved changes, a name being typed, a
   recording, a bounce, imports (up to 10 minutes with nothing new), an open dialog, a held mouse button, a focused
   text field, and a request of the control channel being carried out. Not for the sound just playing, which loses
-  nothing and can't be stopped from under the card. Something new that a close would lose goes there, if it ends by itself or is on the screen for the person to end. The offer gives way to the
-  app's own questions (`updates_ui::step_aside`).
+  nothing and can't be stopped from under the card. Something new that a close would lose goes there,
+  if it ends by itself or is on the screen for the person to end. The offer gives way to the app's own questions
+  (`updates_ui::step_aside`).
   When Windows ends the session nothing is asked and no close is refused: `save_for_session_end` writes the recovery
-  copy, the takes and the preferences, each part with a deadline. It runs from the window's thread, so while a native
-  file dialog is open it only runs once that returns. What a close or the end of the session still loses: the text
-  of a dialog that isn't a rename, a preset's name before Save, a number half typed in the mixer, and everything
-  when there is no settings folder to write to. Audio already played stays: the take's header covers it up to
-  the notice, and recovery reads what came after from the file's length.
+  copy, the takes and the preferences. The copy and the takes go to threads of their own, and it waits for them up to a
+  deadline; the preferences are written and synced on the window's thread, with none. It runs from that thread, so while
+  a native file dialog is open it only runs once that returns.
+  What the end of the session loses: the text of a dialog that isn't a rename, a preset's name before Save, a number
+  half typed in the mixer, a bounce in progress, imports still in the queue, and everything when there is no settings
+  folder to write to. Audio already recorded stays: the take's header covers it up to the notice, and recovery reads
+  what came after from the file's length.
+  A close by the person asks about the session's unsaved changes alone: with none, the text of any dialog, a preset's
+  name, a number half typed, a bounce in progress and the imports in the queue go without a word.
 - **Keys and modals:** `egui::Modal` keeps the pointer and the focus from what is under it, not the keys. Code that
   reads a key itself (`key_pressed`, `i.events`) first asks `widgets::modal_open`; never `prompt_open()`, which is also
   true for the strip in the corner. New keys go into the tables of `app/open_work_tests.rs`.

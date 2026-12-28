@@ -15,9 +15,10 @@ use std::time::{Duration, Instant};
 /// network that never answers must not hold every update from then on.
 const STUCK: Duration = Duration::from_secs(10 * 60);
 
-/// How long one phase of the end of the session waits for the disk, the writing of the preferences included. There
-/// are two phases, and the system gives about five seconds for everything; what takes longer goes on being written for
-/// as long as the process lives.
+/// How long one phase of the end of the session waits for the copy and the takes, counted from its start: the
+/// preferences, written meanwhile with no limit of their own, use up the same time. There are two phases, and the
+/// system gives about five seconds for everything; what takes longer goes on being written for as long as the process
+/// lives.
 const SESSION_END_WAIT: Duration = if cfg!(test) { Duration::from_secs(30) } else { Duration::from_millis(1500) };
 
 /// What the recovery copy of the end of the session holds: with the same again, there is nothing to write.

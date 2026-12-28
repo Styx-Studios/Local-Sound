@@ -296,6 +296,7 @@ fn the_windows_exit_closes_the_channel() {
         env: crate::env::Env { no_prefs: crate::switch::Switch::On, ..Default::default() },
         frame: craft_window::Frame::Desktop,
         control: control.handle(),
+        saved_theme: crate::ThemeMode::Dark,
         #[cfg(target_os = "macos")]
         menu: None,
     };

@@ -755,7 +755,7 @@ mod tests {
         app.ui.window = crate::MainWindow::Mix;
         app.ui.send_window = Some((TrackId(1), 0));
         let ctx = egui::Context::default();
-        let mut frame = |app: &mut SoundApp, events: Vec<Event>| {
+        let frame = |app: &mut SoundApp, events: Vec<Event>| {
             let raw = egui::RawInput { events, screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1600.0, 1000.0))), ..Default::default() };
             let mut out = ctx.run_ui(raw, |ui| {
                 app.logic(ui.ctx());

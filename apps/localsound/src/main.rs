@@ -493,10 +493,15 @@ fn sane_window_size([w, h]: [f32; 2]) -> [f32; 2] {
 
 #[cfg(test)]
 mod tests {
-    use super::{App, Env, load_prefs, session_end, set_title};
+    use super::{App, Env, config, session_end, set_title};
     use eframe::SessionEndPhase::{Cancelled, Ending, Query};
     use localsound_ui_egui::theme::ThemeMode;
     use localsound_ui_egui::{Services, SoundApp};
+
+    /// The preferences written in `dir`, a folder of the test's.
+    fn saved_in(dir: &std::path::Path) -> Option<localsound_ui_egui::UiState> {
+        config::load_ui(&dir.join("ui.json")).unwrap()
+    }
 
     /// The end of the session calls neither the close nor `on_exit`: what they write is written here.
     #[test]
@@ -511,7 +516,7 @@ mod tests {
             sound.ui.theme = if phase == Query { ThemeMode::Light } else { ThemeMode::System };
             sound.ui.window_size = [1111.0, 777.0];
             session_end(&mut sound, &env, phase);
-            let saved = load_prefs(&env).unwrap();
+            let saved = saved_in(&dir).unwrap();
             assert_eq!((saved.theme, saved.window_size), (sound.ui.theme, [1111.0, 777.0]), "{phase:?}");
             assert_eq!(std::fs::read_dir(&autosave).unwrap().count(), 1, "{phase:?}");
             assert!(sound.engine.is_dirty() && !sound.quit_requested, "{phase:?}: nothing the app couldn't go on from");
@@ -519,17 +524,18 @@ mod tests {
         std::fs::remove_file(dir.join("ui.json")).unwrap();
         let mut sound = SoundApp::new(localsound_engine::Engine::default(), None, Services::default());
         session_end(&mut sound, &env, Cancelled);
-        assert!(load_prefs(&env).is_none(), "an end called off has nothing to write");
+        assert!(saved_in(&dir).is_none(), "an end called off has nothing to write");
     }
 
     /// The end of the session may come without a word, and a crash always does: the theme is saved when it is chosen.
     #[test]
     fn a_new_theme_is_saved_at_once() {
-        let env = Env { config_dir: Some(localsound_testkit::scratch("theme")), ..Env::default() };
+        let dir = localsound_testkit::scratch("theme");
+        let env = Env { config_dir: Some(dir.clone()), ..Env::default() };
         let mut app = App {
             sound: SoundApp::new(localsound_engine::Engine::default(), None, Services::default()),
             logger: None,
-            env: env.clone(),
+            env,
             frame: craft_window::Frame::Desktop,
             control: crate::control_server::Handle::default(),
             saved_theme: ThemeMode::Dark,
@@ -542,7 +548,7 @@ mod tests {
             let mut frame = eframe::Frame::_new_kittest();
             let mut out = ctx.run_ui(egui::RawInput::default(), |ui| eframe::App::logic(&mut app, ui.ctx(), &mut frame));
             out.textures_delta.clear();
-            load_prefs(&env).map(|ui| ui.theme)
+            saved_in(&dir).map(|ui| ui.theme)
         };
         assert_eq!(tick(ThemeMode::Dark), None, "nothing new to save");
         assert_eq!(tick(ThemeMode::Light), Some(ThemeMode::Light));

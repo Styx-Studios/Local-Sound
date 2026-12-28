@@ -129,6 +129,9 @@ impl Window {
         self.uncover();
         let mut idle = vec![];
         for &(key, modifiers) in keys {
+            // A dialog takes the keyboard as it opens, and the modal over it took that away.
+            self.app.dialogs.open = None;
+            self.frames(1);
             ready(&mut self.app);
             self.frames(3);
             let before = self.state();

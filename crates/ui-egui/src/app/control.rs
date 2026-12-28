@@ -124,7 +124,17 @@ impl SoundApp {
     /// before menus and widgets: egui's `consume_key`/`consume_shortcut` remove matching events
     /// from `InputState.events`, so a late check would miss a batch that really was dispatched.
     pub(super) fn pass_received_synthetic(&self, ctx: &egui::Context) -> bool {
-        self.synthetic_batch.is_some() && self.pass_received_injected(ctx)
+        self.synthetic_batch.is_some() && (self.pass_received_injected(ctx) || self.card_took_the_keys(ctx))
+    }
+
+    /// Whether the card of an update kept the batch's keys: it takes them out of the input before the app sees it.
+    /// They were delivered all the same. Injected again on each frame they would press the card's button over and
+    /// over, and act on the session once the card is gone.
+    fn card_took_the_keys(&self, ctx: &egui::Context) -> bool {
+        // Only the first pass of a frame gets the raw input the batch went into.
+        ctx.current_pass_index() == 0
+            && crate::widgets::modal_open(ctx)
+            && self.injected_events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. } | egui::Event::Text(_)))
     }
 
     /// UI state as JSON (control channel `ui.inspect`).

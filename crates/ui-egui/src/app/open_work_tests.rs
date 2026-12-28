@@ -42,7 +42,8 @@ impl Window {
     }
 
     fn frame(&mut self, events: Vec<Event>) {
-        let raw = egui::RawInput { events, screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 1000.0))), ..Default::default() };
+        let mut raw = egui::RawInput { events, screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 1000.0))), ..Default::default() };
+        self.app.raw_input_hook(&self.ctx, &mut raw);
         let (app, modal) = (&mut self.app, self.modal);
         let mut out = self.ctx.run_ui(raw, |ui| {
             app.logic(ui.ctx());
@@ -185,6 +186,28 @@ fn no_shortcut_acts_under_the_card_or_another_modal() {
     ];
     for cover in COVERS {
         Window::new(demo_engine()).keys_wait_under(cover, &keys, editing);
+    }
+}
+
+/// A key from the control channel is the card's too: given once, not kept for the session behind it.
+#[test]
+fn a_scripted_key_under_the_card_does_not_act_once_the_card_is_gone() {
+    for event in [Some(Key::B), None] {
+        let mut window = Window::new(demo_engine());
+        editing(&mut window.app);
+        window.cover(Cover::Card);
+        let before = window.state();
+        window.app.synthetic = match event {
+            Some(key) => {
+                [true, false].map(|pressed| Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE }).to_vec()
+            }
+            None => vec![Event::Text("b".into())],
+        };
+        window.frames(2);
+        assert!(!crate::control::gesture_pending(&window.app), "{event:?} is given again on each frame");
+        assert!(window.card());
+        window.uncover();
+        assert!(window.state() == before, "{event:?} acted on the session");
     }
 }
 

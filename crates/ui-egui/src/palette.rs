@@ -90,7 +90,8 @@ pub fn show(app: &mut SoundApp, ctx: &egui::Context) {
                 entries().into_iter().filter_map(|e| score(&format!("{} {} {}", e.label, e.path, e.id), &q).map(|s| (s, e))).collect();
             hits.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.label.cmp(&b.1.label)));
             hits.truncate(14);
-            let [down, up, enter] = [Key::ArrowDown, Key::ArrowUp, Key::Enter].map(|key| keys && ctx.input(|i| i.key_pressed(key)));
+            let [down, up] = [Key::ArrowDown, Key::ArrowUp].map(|key| keys && ctx.input(|i| i.key_pressed(key)));
+            let enter = keys && crate::widgets::enter_pressed(ctx);
             if down {
                 app.palette.selected = (app.palette.selected + 1).min(hits.len().saturating_sub(1));
             }

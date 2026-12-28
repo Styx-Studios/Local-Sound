@@ -2,7 +2,7 @@
 //!
 //! No test here opens a dialog that writes a file: an answer nobody gave would write it in the user's folder.
 
-use egui::{Key, vec2};
+use egui::{Event, Key, Modifiers, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use localsound_ui_egui::{Services, SoundApp, menus};
@@ -29,7 +29,7 @@ fn press(h: &mut Harness<SoundApp>, key: Key) {
 fn search(h: &mut Harness<SoundApp>, text: &str) {
     h.state_mut().run("window.search", json!({"value": true})).unwrap();
     h.run_steps(3);
-    h.event(egui::Event::Text(text.into()));
+    h.event(Event::Text(text.into()));
     h.run_steps(2);
 }
 
@@ -64,16 +64,66 @@ fn enter_in_search_does_not_answer_a_question() {
     assert!(h.state().engine.session().find_clip(clip).is_some());
 }
 
-/// Tab reaches the menus, and Enter picks the item that has the focus.
+/// Opens a menu with the mouse and picks the item that has the focus with Enter.
+fn enter_on(h: &mut Harness<SoundApp>, menu: &str, item: &str) {
+    h.get_by_label(menu).click();
+    h.run_steps(3);
+    h.get_by_label_contains(item).focus();
+    h.run_steps(2);
+    press(h, Key::Enter);
+}
+
+/// The system repeats a key that stays down.
+#[test]
+fn an_enter_held_down_answers_nothing() {
+    let mut h = harness();
+    let tracks = h.state().engine.session().tracks.len();
+    search(&mut h, "track.new");
+    let enter = |pressed| Event::Key { key: Key::Enter, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
+    for _ in 0..5 {
+        h.event(enter(true));
+        h.run_steps(1);
+    }
+    assert_eq!(h.state().engine.session().tracks.len(), tracks, "the held Enter created tracks nobody asked for");
+    assert_eq!(h.state().dialogs.open_name(), Some("new_tracks"));
+
+    h.event(enter(false));
+    h.run_steps(1);
+    press(&mut h, Key::Enter);
+    assert_eq!(h.state().engine.session().tracks.len(), tracks + 1, "a new press is an answer");
+}
+
+/// An empty search lists every command, and the first one would run.
+#[test]
+fn enter_on_the_search_menu_item_only_opens_search() {
+    let mut h = harness();
+    enter_on(&mut h, "Window", "Search");
+    assert!(h.state().ui.show_search, "Search ran a command and closed");
+
+    h.event(Event::Text("track.new".into()));
+    h.run_steps(2);
+    press(&mut h, Key::Enter);
+    assert_eq!(h.state().dialogs.open_name(), Some("new_tracks"));
+}
+
+/// The menus stay within reach while a dialog is open, and it gives way to the one they open.
+#[test]
+fn enter_on_a_menu_item_does_not_answer_the_dialog_that_takes_the_place_of_another() {
+    let mut h = harness();
+    let tracks = h.state().engine.session().tracks.len();
+    menus::invoke_menu(h.state_mut(), "setup.session", "Setup > Session...");
+    h.run_steps(3);
+    assert_eq!(h.state().dialogs.open_name(), Some("session"));
+    enter_on(&mut h, "Track", "New...");
+    assert_eq!(h.state().engine.session().tracks.len(), tracks, "the Enter of the menu created tracks nobody saw asked");
+    assert_eq!(h.state().dialogs.open_name(), Some("new_tracks"));
+}
+
 #[test]
 fn enter_on_a_menu_item_does_not_answer_its_dialog() {
     let mut h = harness();
     let tracks = h.state().engine.session().tracks.len();
-    h.get_by_label("Track").click();
-    h.run_steps(3);
-    h.get_by_label_contains("New...").focus();
-    h.run_steps(2);
-    press(&mut h, Key::Enter);
+    enter_on(&mut h, "Track", "New...");
     assert_eq!(h.state().engine.session().tracks.len(), tracks, "the Enter of the menu created tracks nobody saw asked");
     assert_eq!(h.state().dialogs.open_name(), Some("new_tracks"));
 }

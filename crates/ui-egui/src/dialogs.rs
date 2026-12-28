@@ -143,6 +143,16 @@ impl Dialogs {
         })
     }
 
+    /// The open dialog, told apart from another of the same kind by the command it runs.
+    pub(crate) fn which(&self) -> Option<(&'static str, String)> {
+        let command = match self.open.as_ref()? {
+            Dialog::PathPrompt { cmd, .. } | Dialog::Number { cmd, .. } => cmd.clone(),
+            Dialog::SaveChanges { then } => then.0.clone(),
+            _ => String::new(),
+        };
+        Some((self.open_name()?, command))
+    }
+
     /// Whether a worker thread is finding Strip Silence rectangles.
     pub fn strip_scan_running(&self) -> bool {
         self.strip_rectangles.running.is_some()
@@ -475,7 +485,7 @@ pub fn show(app: &mut SoundApp, ctx: &egui::Context) {
     .to_string();
     // Under a modal the keys are the modal's.
     let keys = !crate::widgets::modal_open(ctx);
-    let enter = keys && ctx.input(|i| i.key_pressed(egui::Key::Enter));
+    let enter = keys && crate::widgets::enter_pressed(ctx);
     let esc = keys && ctx.input(|i| i.key_pressed(egui::Key::Escape));
     egui::Window::new(egui::RichText::new(&title).font(bold(13.0)))
         .collapsible(false)
@@ -930,6 +940,18 @@ mod tests {
 
     /// Runs one dialog frame with synthetic input events.
     fn dialog_frame(ctx: &egui::Context, app: &mut SoundApp, events: Vec<egui::Event>) {
+        // Each key is let go in its own frame: one still down would make the next press of it a repeat.
+        let mut events = events;
+        let released: Vec<egui::Event> = events
+            .iter()
+            .filter_map(|event| match event {
+                egui::Event::Key { key, pressed: true, modifiers, .. } => {
+                    Some(egui::Event::Key { key: *key, physical_key: None, pressed: false, repeat: false, modifiers: *modifiers })
+                }
+                _ => None,
+            })
+            .collect();
+        events.extend(released);
         let raw =
             egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1600.0, 1000.0))), events, ..Default::default() };
         let mut output = ctx.run_ui(raw, |ui| {
@@ -1289,6 +1311,25 @@ mod tests {
         let named: Vec<String> = e.session().track(kick).unwrap().clips().iter().map(|c| c.name.clone()).collect();
         assert!(named.len() > 1);
         assert_eq!(named[..2], ["SFX023.Reel1", "SFX024.Reel1"]);
+    }
+
+    #[test]
+    fn two_dialogs_of_one_kind_are_told_apart() {
+        let e = localsound_engine::demo::demo_engine();
+        let mut d = Dialogs::default();
+        assert_eq!(d.which(), None);
+        let mut seen = vec![];
+        for id in ["edit.repeat", "event.transpose", "session.open", "file.import_midi"] {
+            assert!(d.open_for_command(&e, id));
+            seen.push(d.which().unwrap());
+        }
+        for command in ["session.close", "app.quit"] {
+            d.open = Some(Dialog::SaveChanges { then: (command.into(), json!({})) });
+            seen.push(d.which().unwrap());
+        }
+        for (i, which) in seen.iter().enumerate() {
+            assert!(!seen[..i].contains(which), "{which:?}");
+        }
     }
 
     #[test]

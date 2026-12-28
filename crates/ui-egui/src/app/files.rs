@@ -9,7 +9,9 @@ impl SoundApp {
         // Note indices and gestures belong to the old session's clips (#443); every document
         // replacement (run, Recover, a session the browser read) goes through here.
         self.midi = midi_editor::MidiEditorState::default();
+        // So do a name being typed and the item a dialog is about: another item has its number now.
         self.typed = None;
+        self.dialogs.document_replaced();
     }
 
     /// The session is modified: autosave and close keep a copy of it.

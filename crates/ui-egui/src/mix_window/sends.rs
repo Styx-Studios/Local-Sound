@@ -135,7 +135,7 @@ fn send_window_contents(app: &mut SoundApp, ctx: &egui::Context) {
                 let (_, typed) = editable_readout(
                     ui,
                     rr,
-                    ui.scope_id().with("send_level_value"),
+                    app.field_id("send-level-value", (id, slot)),
                     Readout {
                         name: &format!("{name} send level"),
                         display: &shown,

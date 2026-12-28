@@ -49,9 +49,7 @@ impl Typed {
 
 /// The field for the name of `owner`, called `label` to assistive technology.
 pub(crate) fn field(app: &mut SoundApp, ui: &mut egui::Ui, owner: Owner, name: &str, label: &str, width: Option<f32>) {
-    // The owner's own id: when the list moves under the field, the focus and the undo history go with the owner. Ids
-    // start over in another session.
-    let id = egui::Id::unique(("typed-name", app.doc_epoch, owner));
+    let id = app.field_id("typed-name", owner);
     let mut text = match &app.typed {
         Some(typed) if typed.owner == owner => typed.text.clone(),
         _ => name.to_string(),
@@ -69,6 +67,13 @@ pub(crate) fn field(app: &mut SoundApp, ui: &mut egui::Ui, owner: Owner, name: &
 }
 
 impl SoundApp {
+    /// The id of the field `what` of `owner`, an item of the open session. A field without its owner in its id is the
+    /// one in that place: when the list moves, or another session opens, the keyboard and the undo history would stay
+    /// with it, and what is typed next would be written on another item. The items' own ids start over in each session.
+    pub(crate) fn field_id(&self, what: &'static str, owner: impl std::hash::Hash + std::fmt::Debug) -> egui::Id {
+        egui::Id::unique((what, self.doc_epoch, owner))
+    }
+
     /// Save the name being typed, if any.
     pub(crate) fn save_typed(&mut self) {
         if let Some((id, params)) = self.typed.take().and_then(|typed| typed.command(self.engine.session())) {

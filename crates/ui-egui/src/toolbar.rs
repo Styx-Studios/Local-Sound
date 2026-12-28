@@ -423,7 +423,12 @@ fn tempo_value(app: &mut SoundApp, ui: &mut Ui, right: f32, y: f32, bpm: f64) {
     let t = Tokens::current();
     let w = ui.painter().layout_no_wrap(format!("{bpm:.4}"), mono(11.0), t.counter_text).size().x;
     let rect = Rect::from_min_max(pos2(right - w - 4.0, y - 8.0), pos2(right + 4.0, y + 8.0));
-    let mut c = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+    let s = app.engine.session();
+    let tick = s.tempo.samples_to_ticks(app.position(), s.sample_rate);
+    // The tempo event the field edits: typing goes on in no other when the playhead gets there.
+    let event = s.tempo.tempos().iter().rev().find(|e| e.tick <= tick).map_or(0, |e| e.tick);
+    let at = s.tempo.tick_to_samples(event, s.sample_rate);
+    let mut c = ui.new_child(egui::UiBuilder::new().scope_id(app.field_id("tempo", event)).max_rect(rect));
     c.style_mut().override_font_id = Some(mono(11.0));
     let v = c.visuals_mut();
     v.override_text_color = Some(t.counter_text);
@@ -436,11 +441,7 @@ fn tempo_value(app: &mut SoundApp, ui: &mut Ui, right: f32, y: f32, bpm: f64) {
     let resp =
         c.add_sized(rect.size(), egui::DragValue::new(&mut value).speed(0.1).range(5.0..=1000.0).fixed_decimals(4)).accessible_name("Tempo (BPM)");
     if resp.changed() {
-        let s = app.engine.session();
-        let tick = s.tempo.samples_to_ticks(app.position(), s.sample_rate);
-        let event = s.tempo.tempos().iter().rev().find(|e| e.tick <= tick).map_or(0, |e| e.tick);
-        let at = s.tempo.tick_to_samples(event, s.sample_rate);
-        let _ = app.engine.execute_merged("event.tempo", &json!({"bpm": value, "at": at}), "toolbar_tempo");
+        let _ = app.engine.execute_merged("event.tempo", &json!({"bpm": value, "at": at}), &format!("toolbar_tempo:{event}"));
     }
     if resp.drag_stopped() || resp.lost_focus() {
         app.engine.end_merge();

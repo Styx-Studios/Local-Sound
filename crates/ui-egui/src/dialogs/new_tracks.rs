@@ -1,6 +1,7 @@
 //! One or more independent New Tracks rows, submitted as a single engine command.
 
-use egui::{Event, Key, TextStyle, Ui, vec2};
+use egui::text_edit::TextEditState;
+use egui::{Event, Id, Key, TextStyle, Ui, vec2};
 use localsound_model::{ChannelFormat, TrackKind};
 use serde_json::{Value, json};
 
@@ -56,6 +57,15 @@ impl Default for NewTracks {
     }
 }
 
+fn row_id(key: u64) -> Id {
+    Id::unique(("new_tracks_row", key))
+}
+
+/// The field with the row's name.
+pub(super) fn name_id(key: u64) -> Id {
+    row_id(key).with("name")
+}
+
 impl NewTracks {
     /// Returns the row currently targeted by keyboard shortcuts.
     pub fn active_row(&self) -> Option<&NewTrackRow> {
@@ -95,6 +105,8 @@ impl NewTracks {
         }
         let mac = ctx.os() == egui::os::OperatingSystem::Mac;
         let mut row_action = false;
+        // The names that followed a new type: the input is locked while the keys are read.
+        let mut renamed = Vec::new();
         ctx.input_mut(|i| {
             i.events.retain(|event| {
                 let Event::Key { key, pressed: true, modifiers: m, .. } = event else { return true };
@@ -132,7 +144,9 @@ impl NewTracks {
                     Key::ArrowUp | Key::ArrowDown => {
                         let index = TrackKind::ALL.iter().position(|k| k.id() == row.kind).unwrap_or(0);
                         if let Some(next) = TrackKind::ALL.get(cycle_index(index, TrackKind::ALL.len(), forward)) {
+                            let before = row.name.clone();
                             set_new_track_kind(&mut row.kind, &mut row.name, *next);
+                            renamed.push((row.key, before, row.name.clone()));
                         }
                     }
                     _ => return true,
@@ -140,6 +154,9 @@ impl NewTracks {
                 false
             });
         });
+        for (key, before, after) in renamed {
+            TextEditState::record_edit(ctx, name_id(key), &before, &after);
+        }
         row_action
     }
 
@@ -162,7 +179,7 @@ impl NewTracks {
         egui::ScrollArea::vertical().id_salt("new_tracks_rows").max_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
             for (index, row) in self.rows.iter_mut().enumerate() {
                 // Explicit row IDs keep editing state with the row when rows above it are removed.
-                let id = egui::Id::unique(("new_tracks_row", row.key));
+                let id = row_id(row.key);
                 let rect = egui::Rect::from_min_size(ui.available_rect_before_wrap().min, vec2(ui.available_width(), ui.spacing().interact_size.y));
                 ui.scope_builder(egui::UiBuilder::new().scope_id(id).max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
                     let label = ui.label("Create");
@@ -207,7 +224,9 @@ impl NewTracks {
                         .show_ui(ui, |ui| {
                             for k in TrackKind::ALL {
                                 if ui.selectable_label(row.kind == k.id(), k.label()).clicked() {
+                                    let before = row.name.clone();
                                     set_new_track_kind(&mut row.kind, &mut row.name, k);
+                                    TextEditState::record_edit(ui.ctx(), name_id(row.key), &before, &row.name);
                                 }
                             }
                         })
@@ -233,7 +252,7 @@ impl NewTracks {
                     };
                     let label = ui.label("Name:");
                     let name = crate::widgets::named_text_field(
-                        ui.add(egui::TextEdit::singleline(&mut row.name).id(id.with("name")).desired_width(NAME_WIDTH)).labelled_by(label.id),
+                        ui.add(egui::TextEdit::singleline(&mut row.name).id(name_id(row.key)).desired_width(NAME_WIDTH)).labelled_by(label.id),
                         "Name:",
                     );
                     if format.iter().chain(timebase.iter()).chain([&kind, &name]).any(|r| r.clicked() || r.has_focus()) {

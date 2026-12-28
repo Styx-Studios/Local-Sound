@@ -18,6 +18,7 @@ mod docking_workflows;
 mod edit_menu;
 mod edit_modes;
 mod edit_window_headers;
+mod field_owners;
 mod group_dialog;
 mod help_and_preferences;
 mod hide_floating;

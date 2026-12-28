@@ -228,7 +228,7 @@ fn preamp_section(app: &mut SoundApp, ui: &mut Ui, cx: &StripCtx<'_>, mut y: f32
         if has_input {
             let kr = Rect::from_min_size(pos2(x0 + 6.0, sec.min.y + 15.0), vec2(inner_w - 12.0, 16.0));
             let mut db = track.mixer.trim_db;
-            let mut c = ui.new_child(egui::UiBuilder::new().max_rect(kr));
+            let mut c = ui.new_child(egui::UiBuilder::new().scope_id(app.field_id("trim", id)).max_rect(kr));
             let resp = c
                 .add_sized(kr.size(), egui::DragValue::new(&mut db).range(-24.0..=24.0).speed(0.1).suffix(" dB").max_decimals(1))
                 .accessible_name("Input trim (dB)");
@@ -360,7 +360,14 @@ fn comments_section(app: &mut SoundApp, ui: &mut Ui, cx: &StripCtx<'_>, mut y: f
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(sec));
         let hint = if narrow { "" } else { "comments" };
         let field = crate::widgets::named_text_field(
-            child.add(egui::TextEdit::multiline(&mut c).desired_width(inner_w).desired_rows(2).hint_text(hint).font(regular(10.0))),
+            child.add(
+                egui::TextEdit::multiline(&mut c)
+                    .id(app.field_id("mix-comments", id))
+                    .desired_width(inner_w)
+                    .desired_rows(2)
+                    .hint_text(hint)
+                    .font(regular(10.0)),
+            ),
             &format!("Comments for {}", track.name),
         );
         if field.changed() {
@@ -511,7 +518,7 @@ fn pan_section(app: &mut SoundApp, ui: &mut Ui, cx: &StripCtx<'_>, mut y: f32) -
             let (_, entered) = editable_readout(
                 ui,
                 pr,
-                ui.scope_id().with(("pan-value", id.0, i)),
+                app.field_id("pan-value", (id, i)),
                 Readout {
                     name: &format!("{} pan {}", track.name, i + 1),
                     display: &pan_text(v),
@@ -617,7 +624,7 @@ fn name_and_readout(app: &mut SoundApp, ui: &mut Ui, cx: &StripCtx<'_>) {
     let (_, entered) = editable_readout(
         ui,
         vr,
-        ui.scope_id().with(("volume-value", id.0)),
+        app.field_id("volume-value", id),
         Readout {
             name: &format!("{} volume", track.name),
             display: &db_text(track.mixer.volume_db),
@@ -666,7 +673,11 @@ fn name_and_readout(app: &mut SoundApp, ui: &mut Ui, cx: &StripCtx<'_>) {
 #[cfg(test)]
 mod tests {
     use super::{Readout, dragged_send_db, editable_readout, parse_db, parse_pan};
-    use egui::{Event, Modifiers, PointerButton, Rect, pos2, vec2};
+    use crate::{Services, SoundApp};
+    use egui::{Event, Id, Modifiers, PointerButton, Rect, pos2, vec2};
+    use localsound_engine::Engine;
+    use localsound_model::TrackId;
+    use serde_json::json;
 
     #[test]
     fn typed_db_accepts_console_notation_and_clamps() {
@@ -735,5 +746,72 @@ mod tests {
         }
         frame(vec![], true);
         assert_eq!(frame(vec![], true), (true, None), "hidden, the field lost focus, so the readout is back");
+    }
+
+    /// A level typed in the field of `readout`, whose id is given, then `meanwhile`, then Enter.
+    fn typed_then(readout: fn(&SoundApp) -> Id, meanwhile: fn(&mut SoundApp)) -> SoundApp {
+        let mut app = SoundApp::new(Engine::default(), None, Services::default());
+        two_sends(&mut app);
+        app.ui.window = crate::MainWindow::Mix;
+        app.ui.send_window = Some((TrackId(1), 0));
+        let ctx = egui::Context::default();
+        let mut frame = |app: &mut SoundApp, events: Vec<Event>| {
+            let raw = egui::RawInput { events, screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1600.0, 1000.0))), ..Default::default() };
+            let mut out = ctx.run_ui(raw, |ui| {
+                app.logic(ui.ctx());
+                app.ui(ui);
+            });
+            out.textures_delta.clear();
+        };
+        for _ in 0..6 {
+            frame(&mut app, vec![]);
+        }
+        let id = readout(&app);
+        // As a click on it leaves it.
+        ctx.data_mut(|d| {
+            d.insert_temp(id.with("active"), true);
+            d.insert_temp(id.with("text"), "-33".to_string());
+        });
+        ctx.memory_mut(|m| m.request_focus(id.with("editor")));
+        frame(&mut app, vec![]);
+        frame(&mut app, vec![]);
+        assert!(ctx.memory(|m| m.has_focus(id.with("editor"))), "the field isn't on the screen");
+        meanwhile(&mut app);
+        frame(&mut app, vec![]);
+        let enter = Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
+        frame(&mut app, vec![enter]);
+        frame(&mut app, vec![]);
+        app
+    }
+
+    /// Track 1 with its first two sends at 0 dB.
+    fn two_sends(app: &mut SoundApp) {
+        assert_eq!(app.run("track.new", json!({"name": "Vox"})).unwrap()["tracks"][0], 1, "the first track's number");
+        for (slot, bus) in [(0, "Verb"), (1, "Delay")] {
+            app.run("mix.new_bus", json!({"name": bus})).unwrap();
+            app.run("mix.send", json!({"track": 1, "slot": slot, "bus": bus, "level_db": 0.0})).unwrap();
+        }
+    }
+
+    fn another_session(app: &mut SoundApp) {
+        app.run("session.new", json!({})).unwrap();
+        two_sends(app);
+    }
+
+    fn levels(app: &SoundApp) -> [f32; 3] {
+        let mixer = &app.engine.session().tracks[0].mixer;
+        [mixer.volume_db, mixer.sends[0].as_ref().unwrap().level_db, mixer.sends[1].as_ref().unwrap().level_db]
+    }
+
+    #[test]
+    fn a_level_being_typed_goes_to_no_other_track_or_send() {
+        let volume: fn(&SoundApp) -> Id = |app| app.field_id("volume-value", TrackId(1));
+        let send: fn(&SoundApp) -> Id = |app| app.field_id("send-level-value", (TrackId(1), 0_usize));
+        assert_eq!(levels(&typed_then(volume, |_| {})), [-33.0, 0.0, 0.0]);
+        assert_eq!(levels(&typed_then(volume, another_session)), [0.0; 3]);
+        assert_eq!(levels(&typed_then(send, |_| {})), [0.0, -33.0, 0.0]);
+        assert_eq!(levels(&typed_then(send, another_session)), [0.0; 3]);
+        // The control channel turns the Send window to the other send.
+        assert_eq!(levels(&typed_then(send, |app| app.ui.send_window = Some((TrackId(1), 1)))), [0.0; 3]);
     }
 }

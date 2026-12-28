@@ -222,7 +222,8 @@ fn metadata(app: &mut SoundApp, ctx: &egui::Context) {
         ui.separator();
         let mut c = s.comments.clone();
         ui.label("Session comments");
-        let comments = crate::widgets::named_text_field(ui.text_edit_multiline(&mut c), "Session comments");
+        let comments =
+            crate::widgets::named_text_field(ui.add(egui::TextEdit::multiline(&mut c).id(app.field_id("session-comments", ()))), "Session comments");
         if comments.changed() {
             app.engine.session_mut().comments = c;
         }
@@ -253,7 +254,9 @@ fn event_list(app: &mut SoundApp, ctx: &egui::Context) {
                     ui.label(egui::RichText::new(n.start.to_string()).font(mono(11.0)));
                     ui.label(localsound_midi::note_name(n.pitch));
                     let mut v = i64::from(n.velocity);
-                    if ui.add(egui::DragValue::new(&mut v).range(1..=127)).accessible_name("Note velocity").changed() {
+                    let field = egui::UiBuilder::new().scope_id(app.field_id("note-velocity", (cid, i)));
+                    let velocity = ui.scope_builder(field, |ui| ui.add(egui::DragValue::new(&mut v).range(1..=127))).inner;
+                    if velocity.accessible_name("Note velocity").changed() {
                         let _ = app.engine.execute("midi.note_edit", &json!({"clip": cid.0, "index": i, "velocity": v}));
                     }
                     ui.label(n.length.to_string());

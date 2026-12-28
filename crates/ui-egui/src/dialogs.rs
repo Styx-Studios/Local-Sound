@@ -109,6 +109,13 @@ pub struct Dialogs {
 }
 
 impl Dialogs {
+    /// The open dialog was about the session that is gone, and so was what it would carry on with.
+    pub(crate) fn document_replaced(&mut self) {
+        self.open = None;
+        self.after_save = None;
+        self.pending_session = None;
+    }
+
     /// Returns the stable UI identifier of the currently open dialog.
     pub fn open_name(&self) -> Option<&'static str> {
         self.open.as_ref().map(|d| match d {
@@ -537,19 +544,19 @@ pub fn show(app: &mut SoundApp, ctx: &egui::Context) {
                     }
                 }
                 Dialog::RenameTrack { id, name } => {
-                    name_field(ui, name);
+                    name_field(ui, ("track", *id), name);
                     if buttons(ui, "OK", enter) {
                         action = Some(rename_track(*id, name));
                     }
                 }
                 Dialog::RenameClip { id, name } => {
-                    name_field(ui, name);
+                    name_field(ui, ("clip", *id), name);
                     if buttons(ui, "OK", enter) {
                         action = Some(rename_clip(*id, name));
                     }
                 }
                 Dialog::RenameMarker { id, name } => {
-                    name_field(ui, name);
+                    name_field(ui, ("marker", *id), name);
                     if buttons(ui, "OK", enter) {
                         action = Some(rename_marker(*id, name));
                     }
@@ -843,9 +850,10 @@ pub(crate) fn buttons_enabled(ui: &mut egui::Ui, ok: &str, enter: bool, ready: b
     pressed && !canceled
 }
 
-/// A name field that takes the focus with its text selected, so typing replaces the old name.
-fn name_field(ui: &mut egui::Ui, name: &mut String) {
-    let mut out = egui::TextEdit::singleline(name).show(ui);
+/// The name field of `owner`, that takes the focus with its text selected, so typing replaces the old name.
+fn name_field(ui: &mut egui::Ui, owner: impl std::hash::Hash + std::fmt::Debug, name: &mut String) {
+    // The dialog can turn to another item while it is open: its undo must not bring back the first one's name.
+    let mut out = egui::TextEdit::singleline(name).id(egui::Id::unique(("rename", owner))).show(ui);
     let _ = crate::widgets::named_text_field(out.response.response.clone(), "Name");
     // The focus is asked for once, when the dialog opens (its field was not drawn the frame before).
     // Asking every frame would keep Tab inside the field and out of Cancel and OK.
@@ -1019,6 +1027,20 @@ mod tests {
         name = "Foley".to_string();
         set_new_track_kind(&mut kind, &mut name, localsound_model::TrackKind::Aux);
         assert_eq!(name, "Foley");
+    }
+
+    /// The dialog itself changed the name, and tells the field, so its undo knows.
+    #[test]
+    fn new_tracks_undo_goes_back_from_the_name_a_new_type_gave() {
+        let (ctx, mut app) = tracks_dialog(egui::os::OperatingSystem::Mac);
+        let cmd = egui::Modifiers { command: true, mac_cmd: true, ..Default::default() };
+        // The count has the keyboard: the name changes in a field nobody is typing in.
+        dialog_frame(&ctx, &mut app, vec![key(egui::Key::ArrowDown, cmd)]);
+        assert_eq!(track_fields(&app).4, "Aux");
+        ctx.memory_mut(|m| m.request_focus(new_tracks::name_id(0)));
+        dialog_frame(&ctx, &mut app, vec![]);
+        dialog_frame(&ctx, &mut app, vec![key(egui::Key::Z, cmd)]);
+        assert_eq!(track_fields(&app).4, "Audio");
     }
 
     /// Enter creates, while Escape cancels even when both keys arrive in one frame.

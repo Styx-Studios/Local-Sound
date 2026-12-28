@@ -133,6 +133,13 @@ fn preset_dir(app: &SoundApp, plugin: &str) -> Option<std::path::PathBuf> {
     app.preset_dir.as_ref().map(|d| d.join(crate::preset_folder_name(plugin)))
 }
 
+/// Saves a preset over the one of that name, which stays whole when the disk is full or the computer goes off.
+fn write_preset(dir: &std::path::Path, name: &str, body: &serde_json::Value) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let file = dir.join(format!("{name}.json"));
+    localsound_engine::io::replace_file(&file.with_extension("json.tmp"), &file, body.to_string().as_bytes()).map_err(|e| e.to_string())
+}
+
 /// Factory default plus user presets for a plugin insert; user presets need a desktop preset directory.
 fn preset_menu(
     app: &mut SoundApp,
@@ -175,17 +182,19 @@ fn preset_menu(
         }
     }
     ui.separator();
-    let key = egui::Id::unique(("preset_name", tid.0, slot));
+    let key = app.field_id("preset-name", (tid, slot, info.id));
     let mut name: String = ui.ctx().memory(|m| m.data.get_temp(key)).unwrap_or_else(|| format!("{} preset", info.name));
     ui.horizontal(|ui| {
-        crate::widgets::named_text_field(ui.add(egui::TextEdit::singleline(&mut name).desired_width(140.0)), "Preset name");
+        crate::widgets::named_text_field(ui.add(egui::TextEdit::singleline(&mut name).id(key.with("field")).desired_width(140.0)), "Preset name");
         if ui.button("Save").clicked() {
             let clean = localsound_engine::io::sanitize_name(&name);
             let body = json!({"format": "localsound-plugin-preset", "plugin": info.id, "params": ins.params});
-            let ok = std::fs::create_dir_all(&dir).is_ok() && std::fs::write(dir.join(format!("{clean}.json")), body.to_string()).is_ok();
-            app.ui.status = if ok { format!("Saved preset {clean}") } else { "Could not save the preset".into() };
-            if ok {
-                let _ = app.run("mix.insert_params", json!({"track": tid.0, "slot": slot, "params": {}, "preset": clean}));
+            match write_preset(&dir, &clean, &body) {
+                Ok(()) => {
+                    app.ui.status = format!("Saved preset {clean}");
+                    let _ = app.run("mix.insert_params", json!({"track": tid.0, "slot": slot, "params": {}, "preset": clean}));
+                }
+                Err(e) => app.ui.status = format!("Could not save the preset: {e}"),
             }
         }
     });

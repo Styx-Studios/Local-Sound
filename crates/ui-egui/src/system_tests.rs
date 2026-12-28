@@ -69,7 +69,7 @@ fn files_with(sources: &[Source], what: &str) -> Vec<String> {
 #[test]
 fn only_main_turns_on_what_the_app_asks_of_the_system() {
     let all = sources();
-    for on in [".connect_updater()", ".set_system_fonts(", "ask_the_desktop();", "craft_desktop_theme::follow(", "home_dir()", "services()"] {
+    for on in [".connect_updater(", ".set_system_fonts(", "ask_the_desktop();", "craft_desktop_theme::follow(", "home_dir()", "services()"] {
         assert_eq!(files_with(&all, on), [MAIN], "{on}");
     }
     assert_eq!(files_with(&all, "Updater::new("), ["crates/ui-egui/src/updates_ui.rs"]);

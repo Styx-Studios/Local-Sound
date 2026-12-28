@@ -38,6 +38,11 @@ pub(crate) struct LaunchArgs {
     /// The token its clients must send, from `control`; the variable's is read when the channel opens.
     #[arg(skip)]
     pub(crate) control_token: Option<Token>,
+    /// The options the app is started again with after an update: this line's `--no-audio` and `--control`. The
+    /// token never goes back (any program of this user can read a command line): the new run writes one of its own
+    /// to the user's folder. What came from a variable is still in the environment.
+    #[arg(skip)]
+    pub(crate) again: Vec<OsString>,
 }
 
 /// The command line, where an empty or blank variable counts as unset.
@@ -74,7 +79,7 @@ pub(crate) fn parse(mut cmd: Command, args: impl IntoIterator<Item = OsString>) 
 /// shortcut.
 pub(crate) fn started_by_a_program(args: &[OsString], no_prefs: bool) -> bool {
     let options = args.iter().take_while(|a| *a != "--");
-    no_prefs || options.filter_map(|a| a.to_str()).any(|a| matches!(option_name(a), "--control" | TOKEN_FLAG))
+    no_prefs || options.filter_map(|a| a.to_str()).any(|a| ["--control", TOKEN_FLAG].iter().any(|flag| option_name(a).eq_ignore_ascii_case(flag)))
 }
 
 fn parse_launch(cmd: &mut Command, args: &[OsString]) -> Result<LaunchArgs, clap::Error> {
@@ -102,6 +107,12 @@ fn parse_launch(cmd: &mut Command, args: &[OsString]) -> Result<LaunchArgs, clap
                 format!("{TOKEN_FLAG} needs --control PORT (or LOCALSOUND_CONTROL_PORT): without the control server there is nothing to protect");
             return Err(cmd.error(ErrorKind::MissingRequiredArgument, why));
         }
+    }
+    if launch.no_audio {
+        launch.again.push("--no-audio".into());
+    }
+    if let Some(port) = launch.control_port.filter(|_| matches.value_source("control") == Some(ValueSource::CommandLine)) {
+        launch.again.extend(["--control".into(), port.to_string().into()]);
     }
     Ok(launch)
 }
@@ -223,6 +234,14 @@ mod tests {
         }
         assert!(usage_error(&["--control"]).contains("a value is required for '--control <PORT>'"));
         assert!(usage_error(&["--control", "--demo"]).contains("a value is required for '--control <PORT>'"));
+    }
+
+    #[test]
+    fn an_update_brings_back_the_options_and_never_the_token() {
+        let again = |args: &[&str]| parse(LaunchArgs::command().mut_args(|a| a.env(None::<&str>)), args.iter().map(OsString::from)).unwrap().again;
+        assert_eq!(again(&["--demo", "a.wav"]), Vec::<OsString>::new());
+        assert_eq!(again(&["--no-audio"]), ["--no-audio"]);
+        assert_eq!(again(&["--control", "7990", "--no-audio", "--control-token", CHOSEN]), ["--no-audio", "--control", "7990"]);
     }
 
     #[test]

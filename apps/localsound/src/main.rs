@@ -349,7 +349,7 @@ fn main() -> std::process::ExitCode {
     if let Some(logger) = logger {
         audience.log = open_log(logger, &env);
     }
-    let (demo, no_audio, files) = (launch.demo, launch.no_audio, launch.files);
+    let (demo, no_audio, files, again) = (launch.demo, launch.no_audio, launch.files, launch.again);
     // The control channel opens before the window, so a port or a token that can't be used stops the
     // app before anything else does; requests wait for the window. From here on the process ends by
     // coming back to `main` or through `on_exit`, which close the channel and remove the token file.
@@ -406,7 +406,7 @@ fn main() -> std::process::ExitCode {
                 Some(localsound_playback::Player::with_config(Arc::new(engine.session().clone()), &prefs.audio, services.audio))
             };
             let mut app = SoundApp::new(engine, player, services);
-            app.connect_updater();
+            app.connect_updater(again);
             app.set_system_fonts(env.system_fonts());
             // The suite's fonts (CJK, Arabic, Hebrew, Devanagari) as fallbacks, and the desktop's
             // light/dark choice on Linux.

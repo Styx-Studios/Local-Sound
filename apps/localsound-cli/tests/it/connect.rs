@@ -289,6 +289,21 @@ fn mcp_waits_for_an_app_that_is_not_running_yet() {
     assert_bridged(&app, &server.ends(&inspect()));
 }
 
+/// A port held by a program that takes the connection and says nothing doesn't hold the server's start: it says so and
+/// goes on, well before the 30 s the app has to answer later.
+#[test]
+fn mcp_starts_beside_a_port_whose_program_says_nothing() {
+    let tmp = TestTokenDir::new("silent").unwrap();
+    // Never accepted: the system takes the connection and keeps it.
+    let silent = free_listener();
+    let port = silent.local_addr().unwrap().port().to_string();
+    let started = Instant::now();
+    let got = Running::start(&mut cli(&tmp, &[(TOKEN, CHOSEN)], &["mcp", "--connect", &port])).ends("");
+    assert!(started.elapsed() < Duration::from_secs(20), "{:?}", started.elapsed());
+    assert_eq!((got.code, got.stdout.as_str()), (Some(0), ""), "{}", got.stderr);
+    assert!(got.stderr.contains("will retry on each call") && !got.stderr.contains(CHOSEN), "{}", got.stderr);
+}
+
 #[test]
 fn a_token_that_cannot_be_used_ends_it_with_the_reason_on_standard_error_only() {
     let tmp = TestTokenDir::new("refused").unwrap();

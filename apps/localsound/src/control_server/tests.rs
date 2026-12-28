@@ -2,6 +2,9 @@
 //! Every token lives in a `TestTokenDir`, removed when the test ends, never in the user's profile; no
 //! test reads `LOCALSOUND_CONTROL_TOKEN` or the default port, and every wait has a deadline.
 
+#[cfg(windows)]
+use std::net::Shutdown;
+use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
@@ -456,8 +459,7 @@ fn a_program_started_meanwhile_does_not_hold_the_connection_open() {
     assert!(waited < Duration::from_secs(4), "the client saw the close only after {waited:?}");
 }
 
-/// The same for a program started during the handshake, which has a copy of the connection the server
-/// can't avoid: the server ends the connection itself, not just its own handle.
+/// The same for a program started during the handshake, while the server waits for the token.
 #[cfg(windows)]
 #[test]
 fn a_program_started_before_the_token_does_not_hold_the_connection_open() {

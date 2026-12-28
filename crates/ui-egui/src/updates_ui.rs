@@ -1,5 +1,7 @@
 //! Software updates, background check at startup, and startup prompt modal.
 
+use std::ffi::OsString;
+
 use crate::SoundApp;
 
 use craft_update::dialog::{CheckResultDialog, CheckResultResponse};
@@ -9,6 +11,8 @@ pub(crate) struct Runtime {
     /// Only the installed app has one ([`SoundApp::connect_updater`]): even idle it holds the window lock in the
     /// user's folders and calls off an update nothing waits for. Off in tests.
     updater: Option<Updater>,
+    /// The options the app is started again with after an update ([`restart_args`]).
+    again: Vec<OsString>,
     check_requested: bool,
     /// The check-result dialog is showing.
     manual_window_open: bool,
@@ -19,6 +23,7 @@ impl Default for Runtime {
     fn default() -> Self {
         Self {
             updater: None,
+            again: Vec::new(),
             check_requested: false,
             manual_window_open: false,
             result_dialog: CheckResultDialog::new(&crate::UPDATE_APP, env!("CARGO_PKG_VERSION")),
@@ -28,10 +33,22 @@ impl Default for Runtime {
 
 impl SoundApp {
     /// Lets the app look for a newer release, when it starts (Setup › Preferences › Check for updates at startup)
-    /// and when asked, and install it. Only the desktop app's `main` calls it.
-    pub fn connect_updater(&mut self) {
+    /// and when asked, and install it. The updated app starts with the options in `again`, which must not hold a
+    /// secret, and the session that was open. Only the desktop app's `main` calls it.
+    pub fn connect_updater(&mut self, again: Vec<OsString>) {
+        self.updates_rt.again = again;
         self.updates_rt.updater = Some(Updater::new(&crate::UPDATE_APP, env!("CARGO_PKG_VERSION")));
     }
+}
+
+/// The command line of the updated app: the options of this run, and the session's file, absolute because the helper
+/// starts the app in another folder. An update never starts over unsaved work, so the file has it all.
+fn restart_args(again: &[OsString], session: Option<&str>) -> Vec<OsString> {
+    let mut args = again.to_vec();
+    if let Some(session) = session.and_then(|session| std::path::absolute(session).ok()) {
+        args.extend(["--".into(), session.into()]);
+    }
+    args
 }
 
 /// Help › Check for Updates.
@@ -67,6 +84,7 @@ pub(crate) fn show(app: &mut SoundApp, ctx: &egui::Context) {
     let clean = !app.has_unsaved_changes() && !app.engine.transport.recording;
     let rt = &mut app.updates_rt;
     let Some(updater) = &mut rt.updater else { return };
+    updater.set_restart_args(restart_args(&rt.again, app.engine.path.as_deref()));
     match updater.show_if(ctx, clean) {
         Action::OpenUrl(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
         Action::Close => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
@@ -100,6 +118,18 @@ mod tests {
         assert!(checks_at_start(&ui), "on as it ships");
         ui.check_updates_at_startup = false;
         assert!(!checks_at_start(&ui));
+    }
+
+    #[test]
+    fn the_updated_app_opens_the_same_session_with_the_same_options() {
+        let again = [OsString::from("--no-audio")];
+        assert_eq!(restart_args(&[], None), Vec::<OsString>::new());
+        assert_eq!(restart_args(&again, None), again);
+        // A name that starts with `-`, given in the folder the app was started from.
+        let args = restart_args(&again, Some("-song.localsound"));
+        assert_eq!(args[..2], ["--no-audio", "--"]);
+        let session = std::path::Path::new(&args[2]);
+        assert!(session.is_absolute() && session.ends_with("-song.localsound"), "{args:?}");
     }
 
     #[test]

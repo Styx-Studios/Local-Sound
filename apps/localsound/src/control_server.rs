@@ -16,12 +16,12 @@
 
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
-use craft_mcp::control_auth::{AcceptLoop, AuthLimits, Gate, GateEvent, ServerToken, Token};
+use craft_mcp::control_auth::{AcceptLoop, AuthLimits, ControlStream, Gate, GateEvent, ServerToken, Token};
 use localsound_automation::channel_name;
 use localsound_ui_egui::ControlRequest;
 use serde_json::{Value, json};
@@ -123,12 +123,11 @@ impl Control {
         }
         let (tx, requests) = sync_channel::<ControlRequest>(MAX_QUEUED_REQUESTS);
         let ui: Arc<OnceLock<egui::Context>> = Arc::default();
-        let idle = limits.idle_timeout;
         let gate = Gate::with_limits(token.token().clone(), limits).on_event(reporter());
         let (refusing, window) = (gate.clone(), Arc::clone(&ui));
         let accepting = gate
             .spawn(listener, move |reader, stream| {
-                serve_connection(&refusing, reader, stream, idle, |method, params| ask(&tx, &window, method, params, REPLY_TIMEOUT));
+                serve_connection(&refusing, reader, stream, |method, params| ask(&tx, &window, method, params, REPLY_TIMEOUT));
             })
             .map_err(|e| format!("cannot start the control listener: {e}"))?;
         // The log says where the token is, never the token.
@@ -255,37 +254,17 @@ fn read_bounded_line(reader: &mut impl BufRead, buf: &mut Vec<u8>, max: usize) -
     Ok(true)
 }
 
-/// Serve one authenticated client until it leaves, the app does, or it sends what is not a request.
-///
-/// Reads and writes go through the one `stream` (`&TcpStream` is `Read` and `Write`), not the pair
-/// the gate hands over: on Windows `reader`'s socket, a `try_clone`, is an inheritable handle, so
-/// every program the app starts while a client is connected (the browser, the update helper) would
-/// keep a copy of the connection, and the client would see the app close only when that program exits.
+/// Serve one authenticated client until it leaves, the app does, or it sends what is not a request. The connection
+/// closes with the two halves the gate hands over.
 fn serve_connection(
     gate: &Gate,
-    reader: BufReader<TcpStream>,
-    mut stream: TcpStream,
-    idle: Option<Duration>,
+    mut reader: BufReader<ControlStream>,
+    mut stream: ControlStream,
     handle: impl FnMut(String, Value) -> Option<Value>,
 ) {
-    // What came with the handshake and is already out of the socket.
-    let early = reader.buffer().to_vec();
-    drop(reader);
-    // The gate set it on `reader`'s handle; on Windows the two don't share it.
-    if let Err(e) = stream.set_read_timeout(idle) {
-        log::warn!("control connection closed: could not set its idle timeout: {e}");
-        return;
+    if let Some(why) = serve_lines(&mut reader, &mut stream, handle) {
+        gate.refuse_and_close(&mut reader, &mut stream, &why);
     }
-    let refused = serve_lines(&mut BufReader::new(early.as_slice().chain(&stream)), &mut &stream, handle);
-    if let Some(why) = refused
-        && let Ok(copy) = stream.try_clone()
-    {
-        // A copy again, for the moment it takes to say why and let the client read it.
-        gate.refuse_and_close(&mut BufReader::new(copy), &mut stream, &why);
-    }
-    // Ends the connection itself, not just this handle: a program started during the handshake has
-    // a copy too. Fails when the client is gone.
-    let _ = stream.shutdown(Shutdown::Write);
 }
 
 /// Answer newline-delimited JSON requests from `reader` on `out`: `handle` gets `(method, params)` and

@@ -1,5 +1,5 @@
 //! The running app that `mcp --connect` and `app` reach, through its authenticated control channel with
-//! the suite's client (`craft_mcp::remote::reach_app_with_variable`).
+//! the suite's client (`craft_mcp::remote::reach_app_within`).
 //!
 //! The token is `--control-token`'s or the one in `--control-token-file`'s file, else
 //! `LOCALSOUND_CONTROL_TOKEN`'s, else the one the app wrote for the port in the user's folder. The
@@ -8,13 +8,20 @@
 
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use craft_mcp::control_auth::{ChannelName, ClientTokenFlags, ConnectError, Lookup, TokenSource};
-use craft_mcp::remote::{Remote, Target, reach_app_with_variable};
+use craft_mcp::remote::{Remote, Target, reach_app_within};
 use localsound_automation::args::ClientTokenArgs;
 use localsound_automation::{ControlTarget, channel_name};
 
 use super::error::CliError;
+
+/// How long the app has to answer the token on the first connection of a command that needs it now.
+const FIRST_ANSWER: Duration = Duration::from_secs(30);
+/// [`FIRST_ANSWER`] for the MCP server, whose client waits for it to start: a port held by a program that takes the
+/// connection and says nothing must not hold it. Every call tries again, with 30 s.
+const MCP_FIRST_ANSWER: Duration = Duration::from_secs(3);
 
 /// An app that may not be running yet.
 pub(crate) struct Reached {
@@ -28,14 +35,14 @@ pub(crate) struct Reached {
 pub(crate) fn connect(target: &ControlTarget, token: &ClientTokenArgs, variable: Option<OsString>) -> Result<Remote, CliError> {
     let failed = |why: String| unreachable(target, why);
     let name = channel_name().map_err(failed)?;
-    reach(&name, target, token.flags().map_err(failed)?, variable).map_err(|e| failed(format!("{e}{}", hint(&e, target))))
+    reach(&name, target, token.flags().map_err(failed)?, variable, FIRST_ANSWER).map_err(|e| failed(format!("{e}{}", hint(&e, target))))
 }
 
 /// The app at the default port, which nobody named and every app of the suite shares: only the token
 /// this app wrote for it is sent, never the variable's, and without one nothing is dialed.
 pub(crate) fn connect_default(target: &ControlTarget, variable_set: bool) -> Result<Remote, CliError> {
     let name = channel_name().map_err(|why| unreachable(target, why))?;
-    reach(&name, target, ClientTokenFlags::default(), None).map_err(|e| {
+    reach(&name, target, ClientTokenFlags::default(), None, FIRST_ANSWER).map_err(|e| {
         let unused = if variable_set {
             format!("; {} is only sent to a port given with --port or LOCALSOUND_CONTROL_PORT", name.env_var())
         } else {
@@ -52,7 +59,7 @@ pub(crate) fn connect_or_wait(target: &ControlTarget, token: &ClientTokenArgs, v
     let failed = |why: String| unreachable(target, why);
     let name = channel_name().map_err(failed)?;
     let flags = || token.flags().map_err(failed);
-    match reach(&name, target, flags()?, variable.clone()) {
+    match reach(&name, target, flags()?, variable.clone(), MCP_FIRST_ANSWER) {
         Ok(app) => Ok(Reached { app, waiting: None }),
         Err(e @ (ConnectError::Address(_) | ConnectError::BadToken(_) | ConnectError::Refused | ConnectError::Foreign(_))) => {
             Err(failed(e.to_string()))
@@ -75,8 +82,14 @@ fn unreachable(target: &ControlTarget, why: String) -> CliError {
     CliError::Unreachable { addr: target.to_string(), why }
 }
 
-fn reach(name: &ChannelName, target: &ControlTarget, flags: ClientTokenFlags, variable: Option<OsString>) -> Result<Remote, ConnectError> {
-    match reach_app_with_variable(name, Some(&target.to_string()), flags, variable)? {
+fn reach(
+    name: &ChannelName,
+    target: &ControlTarget,
+    flags: ClientTokenFlags,
+    variable: Option<OsString>,
+    first_answer: Duration,
+) -> Result<Remote, ConnectError> {
+    match reach_app_within(name, Some(&target.to_string()), flags, variable, first_answer)? {
         Target::App(app) => Ok(app),
         // Never with an address given.
         Target::Headless { why } => Err(ConnectError::Address(why)),

@@ -28,7 +28,8 @@ changing anything:** the rules below are the summary, not the whole.
 - **Delivery standard** for code and UI:
   - a clean-context review of each unit before the next one;
   - a test that fails without the change for every bug, and a test for every new function;
-    `cargo test` never reads or writes the user's real settings, files or AI connections;
+    `cargo test` never reads or writes the user's real settings, files or AI connections (how that
+    is kept here: Tests, under Rules);
   - UI: a visual pass in light and dark, at the window's minimum width and at about 1100 px, using
     mouse **and** keyboard;
   - accessibility: every new or touched control has a name, the right role and works from the
@@ -51,18 +52,46 @@ changing anything:** the rules below are the summary, not the whole.
 - **craft-update has a single source** (`Styx-Studios/local-libs`): the copy in `libs/craft-libs/crates/update`
   is a mirror — changes are made at the source and replicated with `scripts/sync.ps1 -Mode push`.
 - **Never-crash:** no `unwrap`/`expect`/`panic!`/`unreachable!`/`todo!` outside tests (clippy
-  blocks them). `unsafe` is denied: the one exception is the first statement of each `main`, which
-  takes the control token's variable out of the environment. Every input (path, file, argument) is
+  blocks them). `unsafe` is denied: the one exception is at the top of each `main`, which
+  takes the control token's variable out of the environment. In the app only `answer_opengl_probe` comes before it:
+  a copy of the app that tries the OpenGL driver does nothing else. Every input (path, file, argument) is
   hostile until proven otherwise.
 - **Control token** (`docs/control-channel.md`): never in a message, a log line, standard output or a
   test's output, and neither is what was typed where a port or a token goes (`usage_error` in
   `crates/automation/src/args.rs`; a new such argument goes into its `UNREPEATED`). The one exception is
-  the path given to `--control-token-file`, which errors show. Nothing may come
+  the path given to `--control-token-file`, which errors show. Nothing else may come
   before the `remove_var` in `main`: it covers the programs other crates start. The app's crate starts
   none itself; one that is added also calls `env_remove` on its `Command`. A path that ends the process
   with the channel open closes it first (`control_server::Handle`), the token file before the port
   (`control_server::Open`). Tests use
   `craft_mcp::control_auth::testing::TestTokenDir`, never the user's folder, variable or port.
+- **Tests** never reach the person's system: no sound device, no update folder, no system fonts, home folder,
+  clipboard, browser or native dialog. What the app asks of the system is off as it is built, and only
+  `apps/localsound/src/main.rs` turns it on (`Services::audio`, `Services::home`, `connect_updater`,
+  `set_system_fonts`, `appearance::ask_the_desktop`). A test that records feeds the input itself
+  (`Recorder::fed`); one that needs a real device is `#[ignore]`d with the reason. Files go in
+  `localsound_testkit::scratch(name)`, never in `temp_dir()` by hand; a test that starts a program goes through the
+  one function of its file that isolates it. `crates/ui-egui/src/system_tests.rs` reads the code and fails on a new
+  way out.
+- **Closing, updating and the end of the session** (`crates/ui-egui/src/app/closing.rs`). An update closes the app
+  through the normal path, so it waits (`holds_open_work`) for: unsaved changes, a name being typed, the sound
+  playing or recording, a bounce, imports (up to 10 minutes with nothing new), an open dialog, a held mouse button,
+  a focused text field, and a request of the control channel being carried out. Something new that a close would
+  lose goes there, if it ends by itself or is on the screen for the person to end. The offer gives way to the
+  app's own questions (`updates_ui::step_aside`).
+  When Windows ends the session nothing is asked and no close is refused: `save_for_session_end` writes the recovery
+  copy, the takes and the preferences, each part with a deadline. It runs from the window's thread, so while a native
+  file dialog is open it only runs once that returns. What a close or the end of the session still loses: the text
+  of a dialog that isn't a rename, a preset's name before Save, a number half typed in the mixer, and everything
+  when there is no settings folder to write to. Audio already played stays: the take's header covers it up to
+  the notice, and recovery reads what came after from the file's length.
+- **Keys and modals:** `egui::Modal` keeps the pointer and the focus from what is under it, not the keys. Code that
+  reads a key itself (`key_pressed`, `i.events`) first asks `widgets::modal_open`; never `prompt_open()`, which is also
+  true for the strip in the corner. New keys go into the tables of `app/open_work_tests.rs`.
+- **Fields that write on an item** (a track, a send, a marker) take their id from `SoundApp::field_id`, with the item
+  in it. An automatic id belongs to the place on the screen: when the list moves, or another session opens, what is
+  typed next would go into another item. A name saved only when its field is left goes through `typed.rs`. Code that
+  changes a field's text itself tells it with `TextEditState::record_edit`.
 - **Disk:** on the maintainer's workstation the `target/` policy of `dev-notes` (`MEMORY.md` §4) applies; elsewhere, `cargo clean` when done.
 
 ## Structure
@@ -70,8 +99,8 @@ changing anything:** the rules below are the summary, not the whole.
   when the desktop leaves the frame to the app), `config.rs` (`ui.json` preferences), `env.rs`
   (`LOCALSOUND_*` variables, config folder), `logging.rs` (file log, with rotation),
   `control_server.rs` (JSON channel on `127.0.0.1`, behind the suite's token gate; opens before the
-  window), `launch_args.rs`, `graphics.rs` (DirectX 12 on
-  Windows), `native_menu.rs` (macOS menu), `fonts.rs` (craft-fonts), `build.rs` (icon/VERSIONINFO
+  window), `launch_args.rs`, `startup.rs` (opens the window with `craft_platform::graphics::Launch`,
+  and says why when it doesn't open), `native_menu.rs` (macOS menu), `fonts.rs` (craft-fonts), `build.rs` (icon/VERSIONINFO
   and fonts)
 - `apps/localsound-cli` — `localsound-cli`: headless editing, conversion, bounce, MCP server
   (`mcp`), control of the running app (`mcp --connect PORT`, `app --port PORT`; `app_target.rs` finds
@@ -84,7 +113,8 @@ changing anything:** the rules below are the summary, not the whole.
   bounce), `score.rs` (score: MusicXML and SVG) and `playback` (audio device I/O);
   L5 `automation` (MCP server, the control flags and the client of a
   running app); L6 `ui-egui` (Edit and Mix windows, panels,
-  dialogs; `control.rs` is the control channel protocol).
+  dialogs; `control.rs` is the control channel protocol). `testkit` (folders for tests) is outside the layers and only
+  a dev-dependency.
   Commands in `crates/engine/src/cmd/*` (id, label, menu, shortcut, parameter docs, `enabled`,
   `run`), one module per menu area with its `specs()` in `cmd.rs`; UI-only commands in
   `crates/ui-egui/src/menus.rs` (`UI_COMMANDS`). Menus, shortcuts, CLI, control channel and MCP

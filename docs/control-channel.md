@@ -42,15 +42,18 @@ The token is the first of these that is there:
    `SYSTEM` can read too.
 
 The log (standard error and `logs/localsound.log` in the settings folder) says where the token is, never the
-token. The file is removed when the app closes. It stays when the process is killed or the session ends under it;
-the next run on that port replaces it. The token is the same for every client and gives the whole channel, which
+token. The file is removed when the app closes. It stays when the process is killed or the Windows session ends with
+the app open; the next run on that port replaces it. The token is the same for every client and gives the whole channel, which
 reads and writes the files your account can: give it only to programs you trust with that.
 
-**After an update** installs itself, the app starts again without the arguments it had: `--control` and
-`--control-token` are gone, and so is the token of `LOCALSOUND_CONTROL_TOKEN`, which the app took out of its
-environment. The channel comes back only where the new process still has `LOCALSOUND_CONTROL_PORT`, with a new
-generated token. A client that keeps a token must read the file again; start the app yourself after an update to
-have the channel as it was.
+**After an update** installs itself, the app starts again with the same session, `--no-audio` and `--control <port>`
+when it had them, but never with a token you chose: any program can read a command line, and the token of
+`LOCALSOUND_CONTROL_TOKEN` left the environment as the app started. The channel comes back on that port with a new
+generated token, in the file. With `--control 0` the port is a new one too. A client that keeps a token must read the
+file again; start the app yourself after an update to have your own token back.
+
+An update that is accepted waits while the app has open work: unsaved changes, playback, a take, a bounce, an import, a
+dialog, a field in use, and a request of this channel still being carried out.
 
 ## What stops the app
 
@@ -77,6 +80,8 @@ without a channel.
 - A connection that sends nothing for 10 minutes is closed.
 - A request line holds up to about 86 MiB, room for a plugin's state. A longer line, and one that isn't a JSON
   object, get one error reply and end the connection; nothing after it runs.
+- While the card of an update or a bounce is on the screen, the keys and the text that `ui.key` and `ui.text` send
+  are the card's or nobody's, as from the keyboard.
 - Requests are answered by the window, between frames. One that comes before the window is there waits for it. After
   80 seconds the reply is `timeout`; the app may still run that request later, so look at the session before you
   send it again. An app that closes with a request in hand answers `the app dropped the request`, or just closes the
@@ -98,7 +103,8 @@ token you chose needs the port named, by `--port` or `LOCALSOUND_CONTROL_PORT`.
 
 `mcp --connect` may start before the app: it says so on standard error, and every call fails with the reason until
 the app runs. A refused token, a token file or a variable that can't be used, or another program answering at the port, ends it. A program that takes
-the connection and never answers holds the start back for 30 seconds before the server goes on to wait.
+the connection and never answers holds the start back for 3 seconds before the server goes on to wait; each call then
+gives it 30.
 
 A call is sent once. The client looks before each one whether the connection is still open, and connects again,
 reading the app's file again, when it isn't. If the connection is lost after a request was sent, the error says that

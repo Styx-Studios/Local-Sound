@@ -57,6 +57,18 @@ written for the upstream's port must add that line. `localsound-cli` reaches loo
 and no longer sends a read-only call again after a lost connection, since its client is the suite's
 (`craft_mcp::remote`).
 
+### Behaviour that differs from the base
+
+- **Opening the window:** the upstream's `graphics.rs` is gone; `apps/localsound/src/startup.rs` opens it with the
+  suite's `craft_platform::graphics::Launch`.
+- **The system is off by default:** the sound device, the updater, the system fonts, the home folder and the desktop's
+  theme are turned on by the app's `main` alone, so a ported test that expects them needs the app's own services.
+- **Names in lists** (Memory Locations, I/O Setup) are saved when the field is left, by the item's number
+  (`crates/ui-egui/src/typed.rs`), where the upstream looks the item up by its place in the list. The other fields
+  that write on an item have ids of its own (`SoundApp::field_id`), and a dialog closes with its session.
+- **The end of the Windows session** and the wait of an update for open work are ours
+  (`crates/ui-egui/src/app/closing.rs`).
+
 ### Features cut on purpose
 
 | Feature | What changed here |
@@ -101,9 +113,7 @@ updater does.
 | `libs/rustls-rustcrypto` | RustCrypto/rustls-rustcrypto `0.0.2-alpha` (crates.io) | — | the updater pins it; the code is a mirror of `vendor/rustls-rustcrypto` in `Styx-Studios/local-libs` (`scripts/vendor.ps1 -Lib rustls-rustcrypto`), patches in its `PATCHES.md` |
 | `assets/craft-fonts` | mirror of `local-libs` | tree checked by `check-mirror` | build input (`CRAFT_FONTS_DIR`); `sync.ps1 -Asset craft-fonts` |
 
-The mirror of `crates/update` holds the source as it is on the `local-libs` `main` (`d17ac95`), which includes this
-app's `LOCALSOUND` entry in `suite.rs` (and `SUITE`, 27 → 28) with its 128 px icon. Only this app mirrors that entry until
-the repository exists; the other apps receive it afterwards.
+The mirrors of `local-libs` hold the source as it is at `26a012e`.
 
 Rule of this repository: nothing is read from an upstream checkout in build, test or release.
 Mentions of `storytold/*` in code, comments, docs and attributions are historical reference and

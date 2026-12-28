@@ -49,15 +49,22 @@ are painted and not announced item by item.
 
 A session is a `.localsound` file (text, with the audio it uses beside it in an `Audio Files/`
 folder), so your files are ordinary files you can back up or sync with any tool. Saving is atomic,
-and a recovery copy is kept while you work. A session made by SoundCraft opens here with its audio
+and a recovery copy is kept while you work, also of a take still being recorded. When Windows shuts down
+or signs you out with the app open, the copy is brought up to date first, and the next start offers to
+recover it. A session made by SoundCraft opens here with its audio
 and MIDI once you rename it from `.scraft` to `.localsound`; its third-party plugin inserts are kept
 in the file and stay silent.
 
 ## Download
 
-Windows 10/11 (x64): `.msi` installer or portable `.zip`. Linux (x86_64): `.AppImage`, `.deb`,
+Windows 10 version 1709 or later, or Windows 11, 64-bit: `.msi` installer or portable `.zip`. Linux (x86_64): `.AppImage`, `.deb`,
 `.rpm`, Arch package or `.tar.gz`. All in
 [Releases](https://github.com/Styx-Studios/Local-Sound/releases). macOS is not published.
+
+No particular graphics card is needed. On Windows the window is drawn with DirectX 12, or with OpenGL where
+the card has no DirectX 12 driver; without a card that either can use, the processor draws it, which is
+slower. When nothing can draw the window, a message says so, and `graphics.log`, in the settings folder
+(`%APPDATA%\Local Sound`), says what was tried.
 
 Each release lists the SHA-256 of every file in `SHA256SUMS.txt`; the in-app updater checks the
 download against it.

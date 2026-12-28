@@ -1,4 +1,8 @@
-//! What is written when the Windows session ends and there is no time to ask.
+//! What a close would lose, and what is written when there is no time to ask.
+//!
+//! An update closes the app through the normal path, whose question covers the session alone, so it waits while
+//! anything else would go too ([`SoundApp::holds_open_work`]). The end of the Windows session asks nothing at all:
+//! what can be written then is written ([`SoundApp::save_for_session_end`]).
 
 use super::SoundApp;
 use crate::UiState;
@@ -6,6 +10,10 @@ use localsound_playback::record::Recorder;
 use serde_json::Value;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+/// How long background work that reports nothing new still holds an update. It should end by itself; a file on a
+/// network that never answers must not hold every update from then on.
+const STUCK: Duration = Duration::from_secs(10 * 60);
 
 /// How long one phase of the end of the session waits for the disk, the writing of the preferences included. There
 /// are two phases, and the system gives about five seconds for everything; what takes longer goes on being written for
@@ -20,7 +28,47 @@ pub(crate) struct LastCopy {
     recording: bool,
 }
 
+/// The background work as it was last seen, and since when it has said the same.
+#[derive(Default)]
+pub(crate) struct Progress(Option<(String, Instant)>);
+
+impl Progress {
+    /// Takes what the work says at `now`, nothing when there is none. Whether it is still worth waiting for.
+    fn moving(&mut self, says: Option<String>, now: Instant) -> bool {
+        let Some(says) = says else {
+            self.0 = None;
+            return false;
+        };
+        match &self.0 {
+            Some((last, since)) if *last == says => now.saturating_duration_since(*since) < STUCK,
+            _ => {
+                self.0 = Some((says, now));
+                true
+            }
+        }
+    }
+}
+
 impl SoundApp {
+    /// Whether closing the app now would lose something the person started, or cut off what they hear. Each part ends
+    /// by itself in a bounded time or is on the screen for the person to end: what can stay for good out of sight is
+    /// not here, or an update would never install and nobody would know why. What a close loses all the same is in
+    /// `AGENTS.md`.
+    pub(crate) fn holds_open_work(&mut self, ctx: &egui::Context, now: Instant) -> bool {
+        let importing = self.importing.moving(self.imports.says(), now);
+        let sounding = self.engine.transport.playing || self.engine.transport.recording;
+        // A drag, a slider, a fader; text in a field, which the click on the card takes the keyboard from.
+        let hands = ctx.input(|i| i.pointer.any_down()) || ctx.text_edit_focused();
+        // A request of the control channel still being carried out.
+        let controlled = crate::control::gesture_pending(self) || !self.pending_shots.is_empty();
+        self.has_unsaved_changes() || self.typed.is_some() || sounding || importing || hands || controlled || self.is_asking()
+    }
+
+    /// Whether something of the app's own waits for the person: a dialog, or the bounce's window with its Cancel.
+    pub(crate) fn is_asking(&self) -> bool {
+        self.dialogs.open.is_some() || self.bounce.is_some()
+    }
+
     /// The session of the computer ends and nobody will answer a question: a modified session goes to its autosave
     /// folder, with the name being typed in it, the takes being recorded are made whole on the disk, and
     /// `save_preferences` writes the preferences. The next start offers the copy. Runs inside the system's message:
@@ -103,3 +151,7 @@ fn guard<T>(what: &str, part: impl FnOnce() -> T) -> Option<T> {
 #[cfg(test)]
 #[path = "closing_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "open_work_tests.rs"]
+mod open_work_tests;

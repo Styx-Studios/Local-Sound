@@ -15,6 +15,8 @@ pub fn ask_to_save(app: &mut SoundApp, id: &str, params: &Value) -> bool {
     if !app.engine.is_dirty() {
         return false;
     }
+    // The question must be seen, and hold the keys: the card of an update would cover it.
+    crate::updates_ui::step_aside(app);
     app.dialogs.open = Some(Dialog::SaveChanges { then: (id.into(), params.clone()) });
     true
 }

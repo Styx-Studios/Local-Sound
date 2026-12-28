@@ -32,6 +32,11 @@ impl Imports {
         !self.queue.is_empty()
     }
 
+    /// What tells one moment of the imports from another, while there are any.
+    pub(crate) fn says(&self) -> Option<String> {
+        self.busy().then(|| format!("{:?}", self.label()))
+    }
+
     /// The file decoding now and how many wait after it.
     fn label(&self) -> Option<(String, usize)> {
         if let Some(r) = &self.running {

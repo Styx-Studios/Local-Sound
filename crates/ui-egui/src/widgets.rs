@@ -111,6 +111,12 @@ pub(crate) fn named_text_field(resp: egui::Response, name: &str) -> egui::Respon
     resp
 }
 
+/// Whether an egui modal covers the window: the offer of an update, the result of a check, or a bounce. Its keys are
+/// its own. The app's dialogs are windows, not modals (`Dialogs::open`).
+pub(crate) fn modal_open(ctx: &egui::Context) -> bool {
+    ctx.memory(|m| m.top_modal_layer().is_some())
+}
+
 /// A toolbar button with an icon; `on` draws the blue selected state.
 pub fn icon_button(ui: &mut Ui, size: egui::Vec2, icon: &str, on: bool, tip: &str) -> Response {
     let t = Tokens::current();

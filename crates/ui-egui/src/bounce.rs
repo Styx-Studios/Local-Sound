@@ -52,8 +52,11 @@ fn slice() -> impl FnMut() -> bool {
 /// Shows how far the running bounce got, with Cancel (or Esc).
 pub fn show(app: &mut SoundApp, ctx: &egui::Context) {
     let Some(job) = &app.bounce else { return };
-    let mut cancel = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-    egui::Modal::new(egui::Id::unique("bounce_progress")).show(ctx, |ui| {
+    let id = egui::Id::unique("bounce_progress");
+    // Not an Escape for a modal above this one.
+    let on_top = ctx.memory(|m| m.top_modal_layer()).is_none_or(|top| top.id == id);
+    let mut cancel = on_top && ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    egui::Modal::new(id).show(ctx, |ui| {
         ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
         ui.set_width(320.0);
         let name = job.path().file_name().unwrap_or_default().to_string_lossy();

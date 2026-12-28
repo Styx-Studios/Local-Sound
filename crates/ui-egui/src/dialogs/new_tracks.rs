@@ -90,6 +90,9 @@ impl NewTracks {
 
     /// Handles the row, format, type and timebase shortcuts and reports a row action.
     fn keys(&mut self, ctx: &egui::Context) -> bool {
+        if crate::widgets::modal_open(ctx) {
+            return false;
+        }
         let mac = ctx.os() == egui::os::OperatingSystem::Mac;
         let mut row_action = false;
         ctx.input_mut(|i| {

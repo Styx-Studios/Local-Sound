@@ -64,7 +64,9 @@ pub fn show(app: &mut SoundApp, ctx: &egui::Context) {
     }
     let t = Tokens::current();
     let mut run: Option<String> = None;
-    let mut close = ctx.input(|i| i.key_pressed(Key::Escape));
+    // Under a modal the keys, and the focus, are the modal's.
+    let keys = !crate::widgets::modal_open(ctx);
+    let mut close = keys && ctx.input(|i| i.key_pressed(Key::Escape));
     egui::Window::new("Search")
         .collapsible(false)
         .resizable(false)
@@ -74,13 +76,15 @@ pub fn show(app: &mut SoundApp, ctx: &egui::Context) {
         .show(ctx, |ui| {
             let r = ui
                 .add(egui::TextEdit::singleline(&mut app.palette.query).hint_text("Search commands…").desired_width(f32::INFINITY).font(mono(15.0)));
-            r.request_focus();
+            if keys {
+                r.request_focus();
+            }
             let q = app.palette.query.trim().to_string();
             let mut hits: Vec<(i32, Entry)> =
                 entries().into_iter().filter_map(|e| score(&format!("{} {} {}", e.label, e.path, e.id), &q).map(|s| (s, e))).collect();
             hits.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.label.cmp(&b.1.label)));
             hits.truncate(14);
-            let (down, up, enter) = ctx.input(|i| (i.key_pressed(Key::ArrowDown), i.key_pressed(Key::ArrowUp), i.key_pressed(Key::Enter)));
+            let [down, up, enter] = [Key::ArrowDown, Key::ArrowUp, Key::Enter].map(|key| keys && ctx.input(|i| i.key_pressed(key)));
             if down {
                 app.palette.selected = (app.palette.selected + 1).min(hits.len().saturating_sub(1));
             }

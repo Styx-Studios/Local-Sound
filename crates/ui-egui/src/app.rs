@@ -49,6 +49,7 @@ impl SoundApp {
             autosave_dir: None,
             autosaver: None,
             autosaved_rev: 0,
+            importing: closing::Progress::default(),
             last_copy: None,
             leftovers: Vec::new(),
             panic_rev: 0,

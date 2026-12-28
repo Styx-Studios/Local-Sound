@@ -280,6 +280,8 @@ pub struct SoundApp {
     autosaver: Option<localsound_engine::autosave::Autosaver>,
     /// The document revision last handed to the autosaver (0 once that autosave is stale).
     autosaved_rev: u64,
+    /// The imports as an update last saw them.
+    importing: app::closing::Progress,
     /// The copy the end of the computer's session wrote, until another autosave replaces it.
     last_copy: Option<app::closing::LastCopy>,
     /// Unsaved work that earlier runs left in the autosave folder, offered for recovery.

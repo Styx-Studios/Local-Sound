@@ -14,6 +14,8 @@ pub(crate) struct Runtime {
     /// The options the app is started again with after an update ([`restart_args`]).
     again: Vec<OsString>,
     check_requested: bool,
+    /// The updater had its first frame ([`tick`]).
+    ticked: bool,
     /// The check-result dialog is showing.
     manual_window_open: bool,
     result_dialog: CheckResultDialog,
@@ -25,10 +27,59 @@ impl Default for Runtime {
             updater: None,
             again: Vec::new(),
             check_requested: false,
+            ticked: false,
             manual_window_open: false,
             result_dialog: CheckResultDialog::new(&crate::UPDATE_APP, env!("CARGO_PKG_VERSION")),
         }
     }
+}
+
+#[cfg(test)]
+impl Runtime {
+    /// Whether the offer of an update is on the screen.
+    pub(crate) fn offers(&self) -> bool {
+        self.updater.as_ref().is_some_and(Updater::prompt_open)
+    }
+}
+
+/// Test-only: an updater whose files are all in `dir`.
+#[cfg(test)]
+fn updater_for_test(dir: &std::path::Path) -> Updater {
+    Updater::new(&crate::UPDATE_APP, "0.0.1").with_paths(craft_update::Paths::under(dir))
+}
+
+/// Test-only: an update to 99.0.0.
+#[cfg(test)]
+fn release_for_test() -> craft_update::Release {
+    craft_update::Release {
+        tag: "v99.0.0".into(),
+        version: craft_update::parse_version("99.0.0"),
+        name: "Local Sound 99.0.0".into(),
+        html_url: "https://github.com/Styx-Studios/Local-Sound/releases/tag/v99.0.0".into(),
+        ..Default::default()
+    }
+}
+
+/// Test-only: the check at start finds an update once `found` says so, or is dropped. Nothing goes to the network.
+#[cfg(test)]
+pub(crate) fn find_for_test(app: &mut SoundApp, dir: &std::path::Path, found: std::sync::mpsc::Receiver<()>) {
+    let found = std::sync::Mutex::new(found);
+    let source: craft_update::updater::CheckSource = std::sync::Arc::new(move || {
+        let _ = found.lock().unwrap().recv();
+        Ok(Some(release_for_test()))
+    });
+    app.ui.check_updates_at_startup = true;
+    app.updates_rt.updater = Some(updater_for_test(dir).with_source(source));
+}
+
+/// Test-only: the card of an update to 99.0.0, as after a check.
+#[cfg(test)]
+pub(crate) fn offer_for_test(app: &mut SoundApp, dir: &std::path::Path) {
+    let mut updater = updater_for_test(dir);
+    updater.offer_without_a_pause(release_for_test());
+    // The check at start would go to the network.
+    app.ui.check_updates_at_startup = false;
+    app.updates_rt.updater = Some(updater);
 }
 
 impl SoundApp {
@@ -66,8 +117,31 @@ fn checks_at_start(ui: &crate::UiState) -> bool {
     ui.check_updates_at_startup
 }
 
+/// Take the offer of an update, or the result of a check, off the screen for something the app asks: the card would
+/// cover the question and keep its keys. The next start, or a check the person asks for, offers it again. The strip of
+/// an update that installs, or waits for the app to close, stays.
+pub(crate) fn step_aside(app: &mut SoundApp) {
+    let rt = &mut app.updates_rt;
+    if let Some(updater) = &mut rt.updater {
+        // An offer that isn't on the screen yet waits for the answer ([`tick`]) instead of being lost.
+        if updater.prompt_open() {
+            // Whether it was the offer or the strip makes no difference here.
+            updater.dismiss_offer();
+        }
+        updater.dismiss_status();
+    }
+    rt.manual_window_open = false;
+}
+
 pub(crate) fn tick(app: &mut SoundApp, ctx: &egui::Context) {
     let at_start = checks_at_start(&app.ui);
+    // What the updater finds, or a failed update has to say, waits while the app asks something, however its dialog
+    // was opened. Not on the first frame, which has nothing to show yet and takes the window's lock.
+    let first = !std::mem::replace(&mut app.updates_rt.ticked, true);
+    if app.is_asking() && !first {
+        step_aside(app);
+        return;
+    }
     let rt = &mut app.updates_rt;
     let Some(updater) = &mut rt.updater else { return };
     if std::mem::take(&mut rt.check_requested) {
@@ -80,18 +154,23 @@ pub(crate) fn tick(app: &mut SoundApp, ctx: &egui::Context) {
 }
 
 pub(crate) fn show(app: &mut SoundApp, ctx: &egui::Context) {
-    // The restart helper is scheduled before the app closes, so no update starts over unsaved work or a take being recorded.
-    let clean = !app.has_unsaved_changes() && !app.engine.transport.recording;
+    if app.updates_rt.updater.is_none() {
+        return;
+    }
+    let asking = app.is_asking();
+    // The restart helper is scheduled before the app closes, so no update starts over open work.
+    let can_close = !app.holds_open_work(ctx, std::time::Instant::now());
     let rt = &mut app.updates_rt;
     let Some(updater) = &mut rt.updater else { return };
     updater.set_restart_args(restart_args(&rt.again, app.engine.path.as_deref()));
-    match updater.show_if(ctx, clean) {
+    match updater.show_if(ctx, can_close) {
         Action::OpenUrl(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
         Action::Close => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
         Action::None => {}
     }
-    // Help ▸ Check for Updates shows its outcome in the shared result dialog until the user closes it.
-    if rt.manual_window_open {
+    // Help ▸ Check for Updates shows its outcome in the shared result dialog until the user closes it. Like the card, it
+    // waits for what the app asks.
+    if rt.manual_window_open && !asking {
         match rt.result_dialog.show(ctx, updater.status()) {
             CheckResultResponse::Close => rt.manual_window_open = false,
             CheckResultResponse::CheckAgain => updater.check_now(ctx),

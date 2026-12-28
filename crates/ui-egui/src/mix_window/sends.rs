@@ -66,9 +66,10 @@ pub(crate) fn send_slot(app: &mut SoundApp, ui: &mut Ui, track: &Track, slot: us
 /// send's level opens it, moves it to that send, or closes it, and so does Escape.
 pub(crate) fn send_window(app: &mut SoundApp, ctx: &egui::Context) {
     // egui closes menus and drops text focus on Escape before this runs, so whether this Escape
-    // was theirs comes from the last frame. A dialog or the search on top takes it too.
+    // was theirs comes from the last frame. A dialog, a modal or the search on top takes it too.
     let busy_id = egui::Id::unique("send_window_escape");
-    let busy = ctx.data(|d| d.get_temp(busy_id)).unwrap_or(false) || app.dialogs.open.is_some() || app.ui.show_search;
+    let busy =
+        ctx.data(|d| d.get_temp(busy_id)).unwrap_or(false) || app.dialogs.open.is_some() || app.ui.show_search || crate::widgets::modal_open(ctx);
     if !busy && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
         app.ui.send_window = None;
     }

@@ -466,8 +466,10 @@ pub fn show(app: &mut SoundApp, ctx: &egui::Context) {
         Dialog::SaveChanges { .. } => "Unsaved Changes",
     }
     .to_string();
-    let enter = ctx.input(|i| i.key_pressed(egui::Key::Enter));
-    let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    // Under a modal the keys are the modal's.
+    let keys = !crate::widgets::modal_open(ctx);
+    let enter = keys && ctx.input(|i| i.key_pressed(egui::Key::Enter));
+    let esc = keys && ctx.input(|i| i.key_pressed(egui::Key::Escape));
     egui::Window::new(egui::RichText::new(&title).font(bold(13.0)))
         .collapsible(false)
         .resizable(false)

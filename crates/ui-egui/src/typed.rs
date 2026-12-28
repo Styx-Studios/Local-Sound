@@ -34,6 +34,12 @@ pub(crate) struct Typed {
     text: String,
 }
 
+/// Test-only: a memory location's name being typed.
+#[cfg(test)]
+pub(crate) fn typed_for_test(text: &str) -> Typed {
+    Typed { owner: Owner::Marker(MarkerId(1)), field: egui::Id::unique("typed for a test"), text: text.into() }
+}
+
 impl Typed {
     /// The command that saves it.
     pub(crate) fn command(&self, s: &Session) -> Option<(String, Value)> {

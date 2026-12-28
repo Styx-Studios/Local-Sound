@@ -16,7 +16,7 @@ use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::parser::ValueSource;
 use clap::{Arg, ArgAction, ArgMatches, Args, Command};
 
-use craft_mcp::control_auth::{ClientTokenFlags, TOKEN_FILE_FLAG, TOKEN_FLAG};
+use craft_mcp::control_auth::{ClientTokenFlags, NOT_SHOWN, TOKEN_FILE_FLAG, TOKEN_FLAG, option_name};
 
 use crate::ControlTarget;
 
@@ -150,21 +150,10 @@ pub fn blank_env_is_unset(arg: Arg) -> Arg {
 /// may be a token given to the wrong flag.
 const UNREPEATED: [&str; 5] = ["control", "port", "connect", "control_token", "control_token_file"];
 
-/// The name of an option in `shown`, an argument as it was typed: up to the first character no option's
-/// name has, whatever stands between the name and its value (`=`, `:`, a space, a tab, a line's end).
-/// With nothing between them, only the token flags can be told from what follows.
-pub fn option_name(shown: &str) -> &str {
-    let end = shown.find(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_').unwrap_or(shown.len());
-    let name = shown.get(..end).unwrap_or_default();
-    // The longer flag first: it begins with the other one.
-    let stuck = |flag: &&str| name.strip_prefix(*flag).is_some_and(|rest| rest.starts_with(|c: char| c != '-'));
-    [TOKEN_FILE_FLAG, TOKEN_FLAG].into_iter().find(stuck).unwrap_or(name)
-}
-
 /// clap's `error` as the user sees it: a value's variable is named ([`name_env_vars`]), and nothing
 /// that may be a token is repeated. That is the value of the [`UNREPEATED`] arguments, what an unknown
-/// option has after its name ([`option_name`]), an argument too many where a token is taken, and an
-/// argument that isn't text. `args` is the command line without the binary name.
+/// option has after its name ([`option_name`]), an argument too many or a value a switch doesn't take where a token
+/// is taken, and an argument that isn't text. `args` is the command line without the binary name.
 pub fn usage_error(error: clap::Error, cmd: &mut Command, args: &[OsString]) -> clap::Error {
     let sub_name = args.first().and_then(|name| cmd.find_subcommand(name)).map(|sub| sub.get_name().to_owned());
     let sub = sub_name.as_deref().and_then(|name| cmd.find_subcommand(name)).unwrap_or(cmd);
@@ -217,6 +206,10 @@ pub fn usage_error(error: clap::Error, cmd: &mut Command, args: &[OsString]) -> 
                     error.insert(ContextKind::Suggested, ContextValue::StyledStrs(vec![tip.into()]));
                 }
             }
+            error
+        }
+        ErrorKind::TooManyValues if sub.get_arguments().any(|a| a.get_id() == "control_token") => {
+            error.insert(ContextKind::InvalidValue, ContextValue::String(NOT_SHOWN.to_owned()));
             error
         }
         _ => error,

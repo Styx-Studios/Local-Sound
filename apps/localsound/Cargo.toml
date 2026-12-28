@@ -25,6 +25,8 @@ craft-window = { workspace = true }
 craft-update = { workspace = true }
 # The control channel's token and gate.
 craft-mcp = { workspace = true }
+# The window's start: which graphics it may use, the second try, and the message when nothing opens.
+craft-platform = { workspace = true }
 # Native file dialogs (the open/save/folder pickers the UI's `Services` call).
 rfd = { workspace = true }
 # eframe 0.37: `clipboard` is a separate feature (without it the clipboard is simulated in-process);
@@ -45,6 +47,10 @@ winit = { workspace = true }
 [target.'cfg(target_os = "linux")'.dependencies]
 # Also the GNOME client-side decorations (no title bar: the DAW draws its own menu bar).
 winit = { workspace = true, features = ["wayland-csd-adwaita-notitle"] }
+
+# Whether anybody reads standard error (already in the tree through craft-platform).
+[target.'cfg(windows)'.dependencies]
+winapi-util = "0.1"
 
 # The system menu bar.
 [target.'cfg(target_os = "macos")'.dependencies]

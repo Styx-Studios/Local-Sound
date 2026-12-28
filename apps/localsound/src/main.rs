@@ -18,12 +18,11 @@ mod config;
 mod control_server;
 mod env;
 mod fonts;
-#[cfg(any(target_os = "windows", test))]
-mod graphics;
 mod launch_args;
 mod logging;
 #[cfg(target_os = "macos")]
 mod native_menu;
+mod startup;
 mod switch;
 
 use env::Env;
@@ -242,58 +241,80 @@ fn app_icon() -> Option<egui::IconData> {
     eframe::icon_data::from_png_bytes(png).map_err(|e| log::warn!("app icon: {e}")).ok()
 }
 
-/// The app doesn't start: `why` once on standard error and once in the log file, all there is of it
-/// for a Windows build started without a terminal. Only before the control channel is open: nothing is
+/// The app doesn't start: `why` once on standard error, once in the log file, and in a message box for a person who
+/// can't read the first ([`startup::Audience`]). Only before the control channel is open: nothing is
 /// dropped on the way out.
-fn refuse_start(logger: Option<&logging::AppLogger>, why: &str) -> ! {
+fn refuse_start(logger: Option<&logging::AppLogger>, audience: &startup::Audience, why: &str) -> ! {
     use std::io::Write as _;
     if let Some(logger) = logger {
         logger.error_in_file(why);
     }
     // Not `eprintln!`, which panics when standard error is a closed pipe.
     let _ = writeln!(std::io::stderr(), "localsound: {why}");
-    std::process::exit(2);
+    audience.refused(why);
+    std::process::exit(USAGE_ERROR);
 }
 
 /// [`refuse_start`] for the command line, in clap's words and before the log file is open: it gets the
 /// line that says what is wrong, without the usage.
-fn refuse_arguments(logger: Option<&logging::AppLogger>, env: &Env, error: &clap::Error) -> ! {
+fn refuse_arguments(logger: Option<&logging::AppLogger>, audience: &startup::Audience, env: &Env, error: &clap::Error) -> ! {
+    let text = error.to_string();
+    let why = text.lines().next().unwrap_or_default();
+    let why = why.strip_prefix("error: ").unwrap_or(why);
     if let (Some(logger), Some(dir), true) = (logger, env.config_dir.as_deref(), env.prefs_enabled()) {
-        let text = error.to_string();
-        let why = text.lines().next().unwrap_or_default();
         // Without a log file, standard error still says it.
         if logger.attach_dir(&dir.join(logging::LOG_DIR)).is_ok() {
-            logger.error_in_file(why.strip_prefix("error: ").unwrap_or(why));
+            logger.error_in_file(why);
         }
     }
-    error.exit()
+    // A closed standard error has nobody left to tell.
+    let _ = error.print();
+    audience.refused(why);
+    std::process::exit(USAGE_ERROR);
 }
+
+/// The exit status of a start refused for its command line or its control channel: clap's.
+const USAGE_ERROR: i32 = 2;
 
 /// The log file lives in the settings directory. Records logged until now are written to it first.
 /// Runs without preferences (agents' test runs) log to standard error only, so they don't rotate away
-/// the user's own logs.
-fn open_log(logger: &logging::AppLogger, env: &Env) {
+/// the user's own logs. The file, when there is one.
+fn open_log(logger: &logging::AppLogger, env: &Env) -> Option<std::path::PathBuf> {
     match env.config_dir.as_deref() {
-        _ if !env.prefs_enabled() => logger.no_file(),
+        _ if !env.prefs_enabled() => {
+            logger.no_file();
+            None
+        }
         Some(dir) => match logger.attach_dir(&dir.join(logging::LOG_DIR)) {
-            Ok(path) => log::info!("log file {}", path.display()),
-            Err(e) => log::warn!("no log file: {e}"),
+            Ok(path) => {
+                log::info!("log file {}", path.display());
+                Some(path)
+            }
+            Err(e) => {
+                log::warn!("no log file: {e}");
+                None
+            }
         },
         None => {
             logger.no_file();
             log::warn!("no log file: no settings directory (profile override is empty or platform configuration is unavailable)");
+            None
         }
     }
 }
 
-fn main() -> eframe::Result {
-    // The control token's variable leaves the environment first thing, in every mode, so no process
+fn main() -> std::process::ExitCode {
+    // Windows: a copy of this program started to try the OpenGL driver does only that, and ends here.
+    let opengl = craft_platform::graphics::answer_opengl_probe();
+    // The control token's variable leaves the environment before anything else, in every mode, so no process
     // started from here, by any crate (the update helper, the file dialogs, the browser), inherits it.
     let token_variable = match localsound_automation::channel_name() {
         Ok(name) => {
             let value = std::env::var_os(name.env_var());
-            // SAFETY: this is the first statement of `main`: no thread of this program exists yet and
-            // no static of it starts one, so nothing else reads or writes the environment.
+            // SAFETY: the only call before this one, `answer_opengl_probe`, starts a thread in the copy of the
+            // app that tries the OpenGL driver, and there it never returns; in this process it only read the
+            // arguments and the environment. So no thread of this program exists yet and no static of it
+            // starts one: nothing else reads or writes the environment.
             #[allow(unsafe_code, reason = "removing the token's variable before any thread exists")]
             unsafe {
                 std::env::remove_var(name.env_var());
@@ -311,7 +332,8 @@ fn main() -> eframe::Result {
     // First, so every start-up record (and the engine's panic hook, installed with the first
     // Engine) is captured; see `logging`.
     let logger = logging::install(env::rust_log().as_deref());
-    let launch = launch_args::parse(launch_args::command(), std::env::args_os().skip(1));
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let launch = launch_args::parse(launch_args::command(), args.iter().cloned());
     // Help and the version print and exit here, before a log file exists: they leave none behind.
     let launch = match launch {
         Err(e) if !e.use_stderr() => e.exit(),
@@ -320,19 +342,21 @@ fn main() -> eframe::Result {
     // After the arguments and the logger: reading resolves the settings folder, which creates it,
     // and a malformed switch is logged.
     let env = Env::read();
+    let mut audience = startup::Audience { automated: launch_args::started_by_a_program(&args, !env.prefs_enabled()), log: None };
     // A usage error stops the app here: before the control channel and the window.
-    let launch = launch.unwrap_or_else(|e| refuse_arguments(logger, &env, &e));
+    let launch = launch.unwrap_or_else(|e| refuse_arguments(logger, &audience, &env, &e));
     log::info!("Local Sound {}", localsound_automation::args::long_version());
     if let Some(logger) = logger {
-        open_log(logger, &env);
+        audience.log = open_log(logger, &env);
     }
     let (demo, no_audio, files) = (launch.demo, launch.no_audio, launch.files);
     // The control channel opens before the window, so a port or a token that can't be used stops the
     // app before anything else does; requests wait for the window. From here on the process ends by
     // coming back to `main` or through `on_exit`, which close the channel and remove the token file.
     let control = control_server::Control::default();
-    let requests =
-        launch.control_port.map(|port| control.open(port, launch.control_token, token_variable).unwrap_or_else(|why| refuse_start(logger, &why)));
+    let requests = launch
+        .control_port
+        .map(|port| control.open(port, launch.control_token, token_variable).unwrap_or_else(|why| refuse_start(logger, &audience, &why)));
     let handle = control.handle();
 
     let engine = if demo { localsound_engine::demo::demo_engine() } else { Engine::default() };
@@ -356,9 +380,6 @@ fn main() -> eframe::Result {
     let choice = craft_window::Choice::probe(craft_window::Prefix::new("LOCALSOUND"));
     options.viewport = craft_window::decorate(options.viewport, choice.frame());
     let frame = choice.into_frame();
-    // Before eframe creates the wgpu instance: default Windows to DirectX 12 with FXC (see graphics.rs).
-    #[cfg(target_os = "windows")]
-    graphics::configure(&mut options, eframe::wgpu::Backends::from_env(), eframe::wgpu::Dx12Compiler::from_env());
     #[cfg(all(unix, not(target_os = "macos")))]
     // winit has no file drag-and-drop on Wayland (only on X11), so dropping files from the file
     // manager showed a "no" cursor. Run through XWayland when it's there; LOCALSOUND_WAYLAND=1
@@ -369,10 +390,15 @@ fn main() -> eframe::Result {
             b.with_x11();
         }));
     }
-    let result = eframe::run_native(
-        "Local Sound",
+    // Runs without preferences leave no record, as they leave no log.
+    let settings = env.config_dir.clone().filter(|_| env.prefs_enabled());
+    let opened = std::rc::Rc::new(std::cell::Cell::new(false));
+    let opening = std::rc::Rc::clone(&opened);
+    // The creator runs once, in whichever start gets a window: the engine, the channel and the files wait for it.
+    let result = startup::opening(opengl, settings.as_deref(), audience.automated).run(
         options,
         Box::new(move |cc| {
+            opening.set(true);
             let services = services();
             let player = if no_audio {
                 None
@@ -423,7 +449,16 @@ fn main() -> eframe::Result {
     );
     // Closed already by `on_exit`, unless the window never opened.
     drop(control);
-    result
+    match result {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            // A window that found no graphics was told by `Launch`.
+            if opened.get() || !matches!(error, eframe::Error::Wgpu(_)) {
+                audience.ended(opened.get(), &error.to_string());
+            }
+            std::process::ExitCode::FAILURE
+        }
+    }
 }
 
 /// A saved window size, or the default when the prefs file holds nonsense (NaN, negative, tiny).

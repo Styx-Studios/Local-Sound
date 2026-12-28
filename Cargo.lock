@@ -1158,8 +1158,12 @@ dependencies = [
  "async-channel",
  "async-io",
  "async-process",
+ "eframe",
  "egui",
  "futures-lite",
+ "log",
+ "rfd",
+ "winapi-util",
  "zbus",
 ]
 
@@ -2780,6 +2784,7 @@ dependencies = [
  "clap",
  "craft-desktop-theme",
  "craft-mcp",
+ "craft-platform",
  "craft-update",
  "craft-window",
  "eframe",
@@ -2796,6 +2801,7 @@ dependencies = [
  "objc2 0.6.5",
  "rfd",
  "serde_json",
+ "winapi-util",
  "winit",
  "winresource",
 ]

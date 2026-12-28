@@ -128,9 +128,10 @@ fn the_tests_leave_the_users_folders_and_desktop_alone() {
 }
 
 #[test]
-fn the_systems_dialogs_stay_in_main() {
+fn the_systems_dialogs_stay_in_the_app() {
     let all = sources();
-    assert_eq!(files_with(&all, "rfd::"), [MAIN]);
+    // The message of a start that failed, too.
+    assert_eq!(files_with(&all, "rfd::"), [MAIN, "apps/localsound/src/startup.rs"]);
     for other in ["arboard::", "webbrowser::", "open::that"] {
         assert_eq!(files_with(&all, other), [""; 0], "{other}");
     }
@@ -142,7 +143,7 @@ fn the_programs_are_started_without_the_users_settings() {
     let all = sources();
     let cli = "apps/localsound-cli/tests/it/";
     let helpers = [
-        ("CARGO_BIN_EXE_localsound\"", vec!["apps/localsound/tests/launch_flags.rs".to_owned()]),
+        ("CARGO_BIN_EXE_localsound\"", ["launch_flags.rs", "opengl_probe_copy.rs"].map(|f| format!("apps/localsound/tests/{f}")).to_vec()),
         ("CARGO_BIN_EXE_localsound-cli\"", ["behaviour.rs", "connect.rs", "program.rs"].map(|f| format!("{cli}{f}")).to_vec()),
     ];
     for (program, files) in helpers {
@@ -150,7 +151,8 @@ fn the_programs_are_started_without_the_users_settings() {
         for file in files {
             let source = all.iter().find(|s| s.path == file).unwrap();
             assert_eq!(lines_with(&source.text, program).len(), 1, "{file}: one function starts the program");
-            assert!(source.text.contains("LOCALSOUND_NO_PREFS"), "{file}: without the settings");
+            let no_settings = ["LOCALSOUND_NO_PREFS", "LOCALSOUND_CONFIG_DIR"].iter().any(|v| source.text.contains(v));
+            assert!(no_settings, "{file}: without the settings");
             assert!(source.text.contains(".isolate(") || source.text.contains("\"USERPROFILE\""), "{file}: with a user folder of its own");
         }
     }

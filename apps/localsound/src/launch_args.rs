@@ -14,9 +14,9 @@ use std::path::PathBuf;
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::parser::ValueSource;
 use clap::{Command, CommandFactory, FromArgMatches, Parser};
-use craft_mcp::control_auth::{TOKEN_FILE_FLAG, TOKEN_FLAG, Token, take_token_flag};
+use craft_mcp::control_auth::{TOKEN_FILE_FLAG, TOKEN_FLAG, Token, option_name, take_token_flag};
 use localsound_automation::ControlTarget;
-use localsound_automation::args::{ControlServerArgs, blank_env_is_unset, option_name, usage_error};
+use localsound_automation::args::{ControlServerArgs, blank_env_is_unset, usage_error};
 
 /// Opens Local Sound with the given files
 #[derive(Parser)]
@@ -66,6 +66,15 @@ pub(crate) fn parse(mut cmd: Command, args: impl IntoIterator<Item = OsString>) 
             _ => error,
         }
     })
+}
+
+/// Whether a program started the app, or a script, rather than a person: `args` have `--control` or
+/// `--control-token`, whatever comes with them, or the run is one without preferences (`LOCALSOUND_NO_PREFS`). A
+/// port that comes from the environment alone says nothing: with the variable always set, that is a person with a
+/// shortcut.
+pub(crate) fn started_by_a_program(args: &[OsString], no_prefs: bool) -> bool {
+    let options = args.iter().take_while(|a| *a != "--");
+    no_prefs || options.filter_map(|a| a.to_str()).any(|a| matches!(option_name(a), "--control" | TOKEN_FLAG))
 }
 
 fn parse_launch(cmd: &mut Command, args: &[OsString]) -> Result<LaunchArgs, clap::Error> {
@@ -216,6 +225,19 @@ mod tests {
         assert!(usage_error(&["--control", "--demo"]).contains("a value is required for '--control <PORT>'"));
     }
 
+    #[test]
+    fn a_control_option_means_a_program_and_the_variable_alone_does_not() {
+        let started = |args: &[&str], no_prefs| started_by_a_program(&args.iter().map(OsString::from).collect::<Vec<_>>(), no_prefs);
+        for args in [&["--control", "0"][..], &["--control=0"], &["a.wav", "--control"], &["--control-token", CHOSEN], &["--control-token:x"]] {
+            assert!(started(args, false), "{args:?}");
+        }
+        // What `LOCALSOUND_CONTROL_PORT` adds is not in the arguments.
+        for args in [&[][..], &["a.wav"], &["--demo"], &["--controls"], &["--", "--control"]] {
+            assert!(!started(args, false), "{args:?}");
+            assert!(started(args, true), "{args:?} without preferences");
+        }
+    }
+
     const CHOSEN: &str = "a-token-the-user-chose-0123456789";
 
     #[test]
@@ -330,11 +352,22 @@ mod tests {
             (&[&format!("--control-token\r\n{CHOSEN}")], "'--control-token'"),
             (&[&format!("--control-token{CHOSEN}")], "'--control-token'"),
             (&[&format!("-control-token {CHOSEN}")], "'-c'"),
+            // The flag in another case or with an underscore is still told from the token.
+            (&[&format!("--CONTROL-TOKEN{CHOSEN}")], "'--CONTROL-TOKEN'"),
+            (&[&format!("--control_token{CHOSEN}")], "'--control_token'"),
+            (&[&format!("--control-token-{CHOSEN}")], "'--control-token'"),
         ] {
             let e = usage_error(args);
             assert!(e.contains(&format!("unexpected argument {named}")), "{e}");
             assert!(!e.contains(CHOSEN), "the value is repeated");
         }
+    }
+
+    /// A value given to a switch that takes none may be the token of the option before it.
+    #[test]
+    fn a_value_too_many_is_not_repeated() {
+        let e = usage_error(&[&format!("--no-audio={CHOSEN}")]);
+        assert!(e.contains("--no-audio") && !e.contains(CHOSEN), "the value is repeated");
     }
 
     #[test]

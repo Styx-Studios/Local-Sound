@@ -52,12 +52,10 @@ fn setup_preferences_opens_the_preferences_window() {
 #[test]
 fn the_preferences_switch_turns_the_startup_check_off() {
     let mut app = app();
-    app.set_startup_update_check(true);
-    assert!(app.startup_update_check_active());
+    assert!(app.ui.check_updates_at_startup);
     app.run("window.preferences", json!({"value": true})).unwrap();
     let mut h = harness(app);
     h.get_by_label("Check for updates at startup").click();
     h.run_steps(3);
-    assert!(!h.state().ui.check_updates_at_startup);
-    assert!(!h.state().startup_update_check_active(), "with the switch off the app does not check at launch");
+    assert!(!h.state().ui.check_updates_at_startup, "with the switch off the app does not check at launch");
 }

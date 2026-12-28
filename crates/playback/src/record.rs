@@ -209,16 +209,47 @@ fn pick_input_config(configs: &[cpal::SupportedStreamConfigRange], rate: u32) ->
 }
 
 impl Recorder {
-    /// Open the default input device. Errors when there is none (the caller shows a message).
-    pub fn open() -> Result<Recorder, String> {
-        Recorder::open_with(&crate::AudioConfig::default())
+    /// Open the input device as [`Recorder::open_system`] does. Errors when there is none or `devices` is off (the
+    /// caller shows a message).
+    pub fn open_with(audio: &crate::AudioConfig, devices: crate::Devices) -> Result<Recorder, String> {
+        match devices {
+            crate::Devices::Off => Err("the audio devices are off".into()),
+            crate::Devices::System => Recorder::open_system(audio),
+        }
+    }
+
+    /// A recorder with no device behind it: what it records is what [`Recorder::feed`] gives it.
+    pub fn fed(sample_rate: u32, channels: usize) -> Recorder {
+        let channels = channels.max(1);
+        let ring = CaptureRing::new((sample_rate as usize).saturating_mul(channels * RING_SECONDS).min(1 << 25));
+        Recorder {
+            shared: Arc::new(Shared::new(ring)),
+            monitor: InputRing::new(channels, sample_rate),
+            #[cfg(not(target_os = "freebsd"))]
+            _stream: None,
+            device_name: "No input device".into(),
+            sample_rate,
+            channels,
+            writer: None,
+            seen: (0, Instant::now()),
+        }
+    }
+
+    /// One input block (interleaved), as a device's callback gives it.
+    pub fn feed(&self, data: &[f32]) {
+        self.shared.guarded(|| {
+            self.monitor.push(data);
+            if self.shared.armed.load(Ordering::Acquire) {
+                self.shared.capture(data, &mut 0);
+            }
+        });
     }
 
     /// Open the input device `audio` chooses (else the default) at its chosen rate and buffer
     /// size when the device offers them, else at the device's defaults. Integer devices (ASIO
     /// drivers usually are) are converted to f32.
     #[cfg(not(target_os = "freebsd"))]
-    pub fn open_with(audio: &crate::AudioConfig) -> Result<Recorder, String> {
+    fn open_system(audio: &crate::AudioConfig) -> Result<Recorder, String> {
         use cpal::traits::{DeviceTrait, StreamTrait};
         let host = crate::devices::host(audio);
         let device = crate::devices::device(&host, audio.input.as_deref(), false).ok_or("no audio input device")?;
@@ -272,7 +303,7 @@ impl Recorder {
     }
 
     #[cfg(target_os = "freebsd")]
-    pub fn open_with(_audio: &crate::AudioConfig) -> Result<Recorder, String> {
+    fn open_system(_audio: &crate::AudioConfig) -> Result<Recorder, String> {
         Err("recording is not supported on this platform yet".into())
     }
 
@@ -549,8 +580,7 @@ mod tests {
 
     #[test]
     fn a_failed_write_is_trouble_while_still_recording() {
-        let dir = std::env::temp_dir().join(format!("localsound-failed-take-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("failed-take");
         let mut take = TakeWriter::create(TrackId(1), vec![0], dir.join("Vox_01.wav"), 48_000).unwrap();
         take.file = File::open(&take.path).unwrap();
         let shared = Arc::new(Shared::new(CaptureRing::new(1 << 12)));
@@ -567,13 +597,11 @@ mod tests {
         assert_eq!(r.trouble(), None, "reported once");
         shared.armed.store(false, Ordering::Release);
         assert!(writer.join().unwrap().1.is_some());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn takes_stream_into_their_files() {
-        let dir = std::env::temp_dir().join(format!("localsound-takes-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("takes");
         let gtr = TakeWriter::create(TrackId(1), vec![1, 2], dir.join("Gtr_01.wav"), 48_000).unwrap();
         let mut vox = TakeWriter::create(TrackId(2), vec![0], dir.join("Vox_01.wav"), 48_000).unwrap();
         assert!(TakeWriter::create(TrackId(3), vec![0], dir.join("Vox_01.wav"), 48_000).is_err(), "never overwrites a file");
@@ -595,20 +623,17 @@ mod tests {
         assert_eq!((done.len(), problem), (2, None));
         assert_eq!(decode(&done[0].1), vec![channel(1), channel(2)]);
         assert_eq!(decode(&done[1].1), vec![[vec![0.5; 100], vec![0.25; 50], channel(0)].concat()]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_take_sums_itself_up_for_drawing_while_it_records() {
-        let dir = std::env::temp_dir().join(format!("localsound-live-take-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("live-take");
         let mut take = TakeWriter::create(TrackId(4), vec![2, 0], dir.join("Gtr_01.wav"), 48_000).unwrap();
         let input: Vec<f32> = (0..300).flat_map(|f| [f as f32, -1.0, -(f as f32)]).collect();
         take.write(&input[..3 * 100], 3);
         take.write(&input[3 * 100..], 3);
         let live = take.live.lock().unwrap().clone();
         assert_eq!(live, [[(-127.0, 0.0), (-255.0, -128.0), (-299.0, -256.0)], [(0.0, 127.0), (128.0, 255.0), (256.0, 299.0)]]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

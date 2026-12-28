@@ -97,7 +97,7 @@ impl SoundApp {
             last_rev: 0,
             fonts_ready: false,
             fonts_installed: false,
-            system_fonts: true,
+            system_fonts: false,
             theme_applied: None,
             docking_context: None,
             sim: None,

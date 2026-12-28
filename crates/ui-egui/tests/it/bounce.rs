@@ -20,8 +20,7 @@ fn harness() -> Harness<'static, SoundApp> {
 }
 
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("localsound-ui-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = localsound_testkit::scratch(&format!("ui-{name}"));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -58,7 +57,6 @@ fn a_bounce_renders_across_frames_with_progress_until_its_file_is_written() {
     let (_, file) = localsound_audio_io::decode(&std::fs::read(dir.join("Mix.wav")).unwrap(), None).unwrap();
     assert_eq!(file.frames() as i64, frames);
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -77,7 +75,6 @@ fn a_bounce_keeps_going_while_the_window_is_hidden() {
     assert!(calls > 3, "{calls}");
     assert!(h.state().ui.status.starts_with("Bounced Hidden.wav"), "{}", h.state().ui.status);
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -95,7 +92,6 @@ fn the_session_cannot_be_replaced_while_it_bounces() {
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
     assert!(h.state_mut().run("session.close", json!({})).is_ok());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -112,7 +108,6 @@ fn cancel_or_escape_stops_a_bounce_and_leaves_no_file() {
     h.run_steps(2);
     assert!(h.state().bounce.is_none());
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The largest gap between `int` and `float` in 16-bit LSBs.
@@ -166,5 +161,4 @@ fn the_bounce_dialog_dithers_only_when_dither_is_ticked() {
     let dithered = max_error_lsb(&dir.join("Dithered.wav"), &dir.join("Float.wav"));
     assert!(plain <= 0.5 + 1e-3, "{plain}");
     assert!(dithered > 0.6, "{dithered}");
-    let _ = std::fs::remove_dir_all(&dir);
 }

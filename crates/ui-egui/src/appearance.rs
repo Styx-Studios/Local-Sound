@@ -5,27 +5,40 @@
 //! thread, which then follows its `SettingChanged` signal and wakes the UI only when the value
 //! changes. Nothing is polled. Elsewhere egui's own report (`Context::system_theme`) is enough.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 /// egui's own report when it has one, otherwise the desktop's.
 pub fn resolve(reported: Option<egui::Theme>, desktop: impl FnOnce() -> Option<egui::Theme>) -> Option<egui::Theme> {
     reported.or_else(desktop)
 }
 
 /// The desktop's appearance, or `None` when it is unknown or this platform has no portal.
-/// Unit tests never ask the real desktop, so they do not depend on the machine's setting.
+/// Only after [`ask_the_desktop`].
 pub fn desktop_theme(ctx: &egui::Context) -> Option<egui::Theme> {
-    #[cfg(all(target_os = "linux", not(test)))]
+    if !ASKED.load(Ordering::Relaxed) {
+        return None;
+    }
+    #[cfg(target_os = "linux")]
     {
         linux::current(ctx)
     }
-    #[cfg(any(not(target_os = "linux"), test))]
+    #[cfg(not(target_os = "linux"))]
     {
         let _ = ctx;
         None
     }
 }
 
+/// Whether [`desktop_theme`] may ask. Off until the desktop app turns it on, so no test depends on the machine's
+/// setting or starts the thread that follows it.
+static ASKED: AtomicBool = AtomicBool::new(false);
+
+/// Lets the System theme follow the desktop's own setting. Only the desktop app's `main` calls it.
+pub fn ask_the_desktop() {
+    ASKED.store(true, Ordering::Relaxed);
+}
+
 #[cfg(target_os = "linux")]
-#[cfg_attr(test, allow(dead_code))]
 mod linux {
     use std::sync::atomic::{AtomicU8, Ordering};
     use std::sync::{Arc, OnceLock};

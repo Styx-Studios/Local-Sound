@@ -715,7 +715,7 @@ mod tests {
 
     #[test]
     fn import_session_data_brings_tracks_and_audio() {
-        let dir = std::env::temp_dir().join(format!("sc-import-{}", std::process::id()));
+        let dir = localsound_testkit::scratch("import");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("donor.localsound").to_string_lossy().into_owned();
         let mut donor = crate::demo::demo_engine();
@@ -729,12 +729,11 @@ mod tests {
         assert!(e.session().pool.get(src).is_some());
         assert_eq!(e.session().track_by_name("Keys").unwrap().clips().len(), 1);
         assert!(e.execute("file.import_session_data", &json!({"path": path, "tracks": ["Nope"]})).is_err());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn import_session_data_brings_auto_rename_schemes_under_new_keys() {
-        let dir = std::env::temp_dir().join(format!("sc-import-names-{}", std::process::id()));
+        let dir = localsound_testkit::scratch("import-names");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("donor.localsound").to_string_lossy().into_owned();
         let mut donor = crate::demo::demo_engine();
@@ -752,13 +751,11 @@ mod tests {
         assert_eq!(keys.len(), 1, "the imported clips still share one scheme");
         let key = keys.into_iter().next().flatten().unwrap();
         assert_eq!((s.auto_names[&key].name.as_str(), s.auto_names[&key].number), ("Hit", 5));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn import_session_data_brings_a_samplers_sample() {
-        let dir = std::env::temp_dir().join(format!("sc-import-sampler-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("import-sampler");
         std::fs::create_dir_all(&dir).unwrap();
         let wav = dir.join("hit.wav");
         let buf = localsound_audio_io::AudioBuffer { sample_rate: 48_000, channels: vec![vec![0.5; 4_800]] };
@@ -774,6 +771,5 @@ mod tests {
         let src = e.session().source(sample).unwrap();
         assert_eq!(src.name, "hit");
         assert!(e.session().pool.get(sample).is_some());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

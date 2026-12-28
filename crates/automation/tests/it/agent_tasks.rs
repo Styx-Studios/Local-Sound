@@ -108,7 +108,7 @@ fn agent_builds_and_mixes_a_session() {
     assert!(pad["automation"].as_array().unwrap().iter().any(|l| l["param"] == "volume"));
 
     // 8. Bounce 4 seconds and check loudness is sane.
-    let dir = std::env::temp_dir().join(format!("localsound-agent-{}", std::process::id()));
+    let dir = localsound_testkit::scratch("agent");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("bounce.wav");
     let r =
@@ -126,7 +126,6 @@ fn agent_builds_and_mixes_a_session() {
     let sess = session(&mut s);
     assert_eq!(track(&sess, "Kick")["volume_db"], json!(-8.5));
     assert!(sess["sources"].as_array().unwrap().len() >= 5);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

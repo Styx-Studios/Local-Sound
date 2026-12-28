@@ -9,6 +9,7 @@ mod closed_stdout;
 mod connect;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod man_and_completions;
+mod program;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod run;
 mod script_status;

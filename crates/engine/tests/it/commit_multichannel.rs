@@ -96,8 +96,7 @@ fn commit_preserves_bus_and_send_audio_after_undo_reopen_and_wav_export() {
         assert_audio_eq(&localsound_mix::render_range(e.session(), range, 64), &before);
         assert!(e.redo());
 
-        let dir = std::env::temp_dir().join(format!("localsound-commit-layout-{}-{}", std::process::id(), format.channels()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("commit-layout");
         let path = dir.join("Commit.localsound").to_string_lossy().into_owned();
         io::save_session(&mut e, &path).unwrap();
         let mut reopened = Engine::default();

@@ -10,8 +10,7 @@ struct Dir(PathBuf);
 
 impl Dir {
     fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("ls-compat-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch(&format!("ls-compat-{tag}"));
         std::fs::create_dir_all(&dir).unwrap();
         Dir(dir)
     }

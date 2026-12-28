@@ -61,6 +61,8 @@ pub const TABLE: &[(&str, Class)] = &[
     ("automation", Class::Layer(5)),
     // L6 the egui user interface (the only app crate that may depend on egui, eframe, winit or rfd)
     ("ui-egui", Class::Layer(6)),
+    // Test helpers
+    ("testkit", Class::Testkit),
 ];
 
 /// Explicit orderings *within* a layer (earlier may be used by later).

@@ -32,8 +32,7 @@ fn s(p: impl AsRef<Path>) -> String {
 /// a session with audio, a WAV, a MIDI file, a track preset and a clip group file. `outside/`
 /// also holds text files holding [`SECRET`] under the names a command might open.
 fn fixture(name: &str) -> Fixture {
-    let base = std::env::temp_dir().join(format!("sc-roots-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
+    let base = localsound_testkit::scratch(&format!("roots-{name}"));
     let (read, write, outside) = (base.join("in"), base.join("out"), base.join("outside"));
     for d in [&read, &write, &outside] {
         std::fs::create_dir_all(d).unwrap();

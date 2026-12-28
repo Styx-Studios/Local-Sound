@@ -38,8 +38,7 @@ fn man_pages_render_for_the_command_and_every_subcommand() {
 /// pages for the `help` subcommand.
 #[test]
 fn the_example_writes_the_files_the_packages_install() {
-    let dir = std::env::temp_dir().join(format!("sc-cli-{}-man-and-completions", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = localsound_testkit::scratch("man-and-completions");
     example::generate(&dir).unwrap();
 
     let mut written: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();

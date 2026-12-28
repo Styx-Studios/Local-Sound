@@ -132,7 +132,7 @@ mod tests {
         let (mut e, t) = video_engine();
         assert!(matches!(e.session().track(t).unwrap().clips()[0].content, ClipContent::Video { .. }));
         e.session_mut().add_track(TrackKind::Master, ChannelFormat::Stereo, None);
-        let dir = std::env::temp_dir().join(format!("sc-video-bounce-{}", std::process::id()));
+        let dir = localsound_testkit::scratch("video-bounce");
         std::fs::create_dir_all(&dir).unwrap();
         let out = dir.join("mix.wav");
         e.execute("file.bounce_mix", &json!({"path": out.to_string_lossy(), "start": 0, "end": 96_000, "dither": false})).unwrap();

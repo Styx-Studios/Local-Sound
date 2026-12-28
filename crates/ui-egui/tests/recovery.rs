@@ -7,7 +7,7 @@ use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-/// One test at a time: a child process another test starts (fontconfig's `fc-match`) holds copies
+/// One test at a time: a child process started meanwhile holds copies
 /// of this process's open files until it execs, so a released autosave lock can still look taken.
 fn one_at_a_time() -> MutexGuard<'static, ()> {
     static ONE: Mutex<()> = Mutex::new(());
@@ -15,8 +15,7 @@ fn one_at_a_time() -> MutexGuard<'static, ()> {
 }
 
 fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("localsound-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = localsound_testkit::scratch(name);
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -77,7 +76,6 @@ fn an_exit_without_quit_offers_unsaved_changes_at_the_next_launch() {
     assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
     h.state_mut().run("session.save", json!({})).unwrap();
     assert!(eventually(|| std::fs::read_dir(&root).unwrap().count() == 0));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -97,7 +95,6 @@ fn every_change_is_autosaved_within_a_second() {
         h.run_steps(1);
         assert!(eventually(|| autosaved(&root).contains(name)), "{name}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -119,7 +116,6 @@ fn recovering_keeps_the_unsaved_work_it_replaces() {
     let mut third = launch(&root);
     third.recover(&kept[0]);
     assert!(third.engine.session().track_by_name("Drums").is_some());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -139,7 +135,6 @@ fn closing_the_session_or_quitting_drops_its_autosave() {
         next.close_autosave();
         assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0, "{end}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -155,7 +150,6 @@ fn quitting_while_recording_keeps_the_take_for_the_next_launch() {
     app.close_autosave();
     assert!(!app.engine.transport.recording);
     assert_eq!(leftovers(&root).len(), 1);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -176,5 +170,4 @@ fn a_panic_in_a_frame_autosaves_and_the_app_carries_on() {
     let mut next = launch(&root);
     next.recover(&left[0]);
     assert!(next.engine.session().track_by_name("Vocal").is_some());
-    let _ = std::fs::remove_dir_all(&dir);
 }

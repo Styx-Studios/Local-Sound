@@ -8,9 +8,7 @@ use std::process::{Command, Output, Stdio};
 use serde_json::Value;
 
 fn bin() -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_localsound-cli"));
-    cmd.env("LOCALSOUND_NO_PREFS", "1");
-    cmd
+    crate::program::program()
 }
 
 fn run(args: &[&str]) -> Output {
@@ -18,8 +16,7 @@ fn run(args: &[&str]) -> Output {
 }
 
 fn tmpdir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sc-cli-roots-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = localsound_testkit::scratch(&format!("cli-roots-{tag}"));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }

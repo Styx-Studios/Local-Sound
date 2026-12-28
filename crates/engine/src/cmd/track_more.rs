@@ -608,7 +608,7 @@ mod tests {
 
     #[test]
     fn preset_round_trip() {
-        let dir = std::env::temp_dir().join(format!("sc-preset-{}", std::process::id()));
+        let dir = localsound_testkit::scratch("preset");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("bass.json").to_string_lossy().into_owned();
         let mut e = crate::demo::demo_engine();
@@ -619,7 +619,6 @@ mod tests {
         let hats = e.session().track_by_name("Hats").unwrap();
         assert_eq!(hats.mixer.inserts[0].as_ref().map(|i| i.plugin.as_str()), Some("compressor"));
         assert_eq!(hats.mixer.volume_db, -5.0);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

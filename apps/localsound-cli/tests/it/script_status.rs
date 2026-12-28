@@ -1,29 +1,18 @@
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::process::Output;
 
 struct Scratch(PathBuf);
 
 impl Scratch {
     fn new() -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        let path = std::env::temp_dir().join(format!("localsound-script-status-{}-{stamp}-{sequence}", std::process::id()));
+        let path = localsound_testkit::scratch("script-status");
         std::fs::create_dir(&path).unwrap();
         Self(path)
     }
 }
 
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
 fn invoke(dir: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_localsound-cli")).current_dir(dir).env("LOCALSOUND_NO_PREFS", "1").args(args).output().unwrap()
+    crate::program::program().current_dir(dir).args(args).output().unwrap()
 }
 
 #[test]

@@ -233,9 +233,8 @@ mod bundle_tests {
 
     #[test]
     fn write_file_writes_to_disk_natively() {
-        let p = std::env::temp_dir().join(format!("localsound-write-file-{}.txt", std::process::id()));
+        let p = localsound_testkit::scratch("write-file.txt");
         write_file(&p.to_string_lossy(), b"hello").unwrap();
         assert_eq!(std::fs::read(&p).unwrap(), b"hello");
-        let _ = std::fs::remove_file(&p);
     }
 }

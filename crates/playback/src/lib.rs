@@ -23,7 +23,7 @@
 pub mod devices;
 pub mod record;
 
-pub use devices::AudioConfig;
+pub use devices::{AudioConfig, Devices};
 
 use localsound_dsp::Plugin;
 use localsound_mix::{MAX_CHANNELS, MixEngine, PreparedInstance, StripMeter, itu_stereo_fold, main_channels};
@@ -160,15 +160,16 @@ pub struct Player {
 }
 
 impl Player {
-    /// Open the default output device. Never fails: without a device it runs a silent clock.
+    /// A player that opens no device: a silent clock.
     pub fn new(session: Arc<Session>) -> Player {
-        Player::with_config(session, &AudioConfig::default())
+        Player::with_config(session, &AudioConfig::default(), Devices::Off)
     }
 
     /// Open the output device `cfg` chooses (system, device, rate, buffer size), falling back to the
-    /// defaults for whatever is unavailable. Never fails: without a device it runs a silent clock.
-    pub fn with_config(session: Arc<Session>, cfg: &AudioConfig) -> Player {
-        let p = Player::open(Arc::clone(&session), cfg);
+    /// defaults for whatever is unavailable. Never fails: without a device, or with `devices` off, it runs a
+    /// silent clock.
+    pub fn with_config(session: Arc<Session>, cfg: &AudioConfig, devices: Devices) -> Player {
+        let p = Player::open(Arc::clone(&session), cfg, devices);
         p.side().return_old_sessions(&p.tx);
         // Hand the initial session's third-party plugins over.
         p.update_session(session);
@@ -192,7 +193,7 @@ impl Player {
     /// Open the output device for `session`, trying the requested buffer size before the device default, then build
     /// the shared player state. If no configuration starts or the device cannot open, fall back to a silent clock at
     /// the session rate.
-    fn open(session: Arc<Session>, cfg: &AudioConfig) -> Player {
+    fn open(session: Arc<Session>, cfg: &AudioConfig, devices: Devices) -> Player {
         let shared = Arc::new(Shared {
             position: AtomicI64::new(0),
             playing: AtomicBool::new(false),
@@ -207,7 +208,11 @@ impl Player {
             side.gone_tracks(&session);
             Mutex::new(side)
         };
-        match open_device(want, want_ch, cfg) {
+        let device = match devices {
+            Devices::Off => Err("the audio devices are off".into()),
+            Devices::System => open_device(want, want_ch, cfg),
+        };
+        match device {
             Ok((device, config, format, name)) => {
                 // The chosen buffer size first; if the device refuses it, its default.
                 let mut attempts = vec![config];

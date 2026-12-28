@@ -137,8 +137,7 @@ mod record_tests {
 
     #[test]
     fn armed_tracks_get_new_take_files_used_in_place() {
-        let dir = std::env::temp_dir().join(format!("localsound-takes-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("takes");
         let mut e = Engine::default();
         let vox = armed(&mut e, "Vox", "mono", "In 2");
         let gtr = armed(&mut e, "Gtr", "stereo", "In 3-4");
@@ -158,12 +157,11 @@ mod record_tests {
         assert_eq!((src.name.as_str(), src.path.as_str(), src.unsaved, src.frames), ("Vox_02", "Audio Files/Vox_02.wav", false, 4_800));
         e.execute("edit.undo", &json!({})).unwrap();
         assert!(e.session().find_clip(clips[0]).is_none());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_loop_take_becomes_one_clip_per_pass_and_autosaves_in_place() {
-        let dir = std::env::temp_dir().join(format!("localsound-loop-take-{}", std::process::id()));
+        let dir = localsound_testkit::scratch("loop-take");
         let path = dir.join("Audio Files/Vox_01.wav");
         write_take(&path, 1_050);
         let mut e = Engine::default();
@@ -176,13 +174,11 @@ mod record_tests {
         assert_eq!((t.active_playlist, t.playlists[2].name.as_str()), (2, "Vox.03"));
         e.execute("edit.undo", &json!({})).unwrap();
         assert_eq!(e.session().track(vox).unwrap().playlists.len(), 1);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn punching_in_keeps_the_material_around_the_punch_range() {
-        let dir = std::env::temp_dir().join(format!("localsound-punch-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("punch");
         let mut e = Engine::default();
         let vox = armed(&mut e, "Vox", "mono", "In 1");
         let base = dir.join("Audio Files/Base.wav");
@@ -200,13 +196,11 @@ mod record_tests {
         place_recording(&mut e, &plan, vec![(vox, take)]);
         let clips: Vec<_> = e.session().track(vox).unwrap().clips().iter().map(|c| (c.start, c.length, c.source_offset())).collect();
         assert_eq!(clips, vec![(0, 1_400, 0), (1_400, 200, 400), (1_600, 1_400, 1_600)]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_punch_that_misses_the_take_leaves_the_session_alone() {
-        let dir = std::env::temp_dir().join(format!("localsound-punch-miss-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("punch-miss");
         let mut e = Engine::default();
         let vox = armed(&mut e, "Vox", "mono", "In 1");
         let take = dir.join("Audio Files/Take.wav");
@@ -233,7 +227,6 @@ mod record_tests {
         assert_eq!(e.session().pool.len(), pool);
         assert!(e.session().sources.iter().any(|x| x.id == shared));
         assert!(e.session().pool.contains(shared));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

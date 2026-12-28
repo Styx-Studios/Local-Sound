@@ -68,8 +68,7 @@ fn closing_a_modified_session_asks_first() {
 
 #[test]
 fn save_in_the_question_saves_before_closing() {
-    let dir = std::env::temp_dir().join(format!("localsound-save-changes-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = localsound_testkit::scratch("save-changes");
     let path = dir.join("Song.localsound").to_string_lossy().into_owned();
 
     let mut h = harness();
@@ -93,7 +92,6 @@ fn save_in_the_question_saves_before_closing() {
     assert!(h.state().engine.session().tracks.is_empty());
     h.state_mut().run("session.open", json!({"path": path})).unwrap();
     assert!(!h.state().engine.session().track_by_name("Kick").unwrap().mixer.mute);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A session the browser read: an empty one, so opening it is easy to see.
@@ -132,8 +130,7 @@ fn a_session_read_in_the_browser_asks_before_replacing_a_modified_one() {
 
 #[test]
 fn save_in_the_question_saves_before_opening_a_session_read_in_the_browser() {
-    let dir = std::env::temp_dir().join(format!("localsound-save-changes-bytes-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = localsound_testkit::scratch("save-changes-bytes");
     let path = dir.join("Song.localsound").to_string_lossy().into_owned();
 
     let mut h = harness();
@@ -149,5 +146,4 @@ fn save_in_the_question_saves_before_opening_a_session_read_in_the_browser() {
     assert!(h.state().engine.session().tracks.is_empty());
     h.state_mut().run("session.open", json!({"path": path})).unwrap();
     assert!(h.state().engine.session().track_by_name("Kick").unwrap().mixer.mute);
-    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -37,6 +37,8 @@ zbus = "5"
 egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }
 # Keyboard reach: Tab stops at every enabled input widget of each screen and dialog.
 craft-a11y = { workspace = true }
+# Folders of a test's own.
+localsound-testkit.workspace = true
 
 [build-dependencies]
 serde_json = { workspace = true }

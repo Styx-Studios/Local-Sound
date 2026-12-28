@@ -199,6 +199,8 @@ fn save_prefs(env: &Env, ui: &UiState) {
     }
 }
 
+/// The computer's own dialogs, devices and folders. Only `main` hands them to the app: a test that did would open
+/// them.
 fn services() -> Services {
     Services {
         pick_open: Some(Box::new(|purpose: &str, _exts: &[&str]| {
@@ -224,6 +226,8 @@ fn services() -> Services {
             d.save_file()
         })),
         pick_folder: Some(Box::new(|start: &std::path::Path| rfd::FileDialog::new().set_directory(start).pick_folder())),
+        audio: localsound_playback::Devices::System,
+        home: std::env::home_dir(),
     }
 }
 
@@ -369,15 +373,20 @@ fn main() -> eframe::Result {
         "Local Sound",
         options,
         Box::new(move |cc| {
-            let player =
-                if no_audio { None } else { Some(localsound_playback::Player::with_config(Arc::new(engine.session().clone()), &prefs.audio)) };
-            let mut app = SoundApp::new(engine, player, services());
-            app.set_startup_update_check(true);
+            let services = services();
+            let player = if no_audio {
+                None
+            } else {
+                Some(localsound_playback::Player::with_config(Arc::new(engine.session().clone()), &prefs.audio, services.audio))
+            };
+            let mut app = SoundApp::new(engine, player, services);
+            app.connect_updater();
             app.set_system_fonts(env.system_fonts());
             // The suite's fonts (CJK, Arabic, Hebrew, Devanagari) as fallbacks, and the desktop's
             // light/dark choice on Linux.
             fonts::install(&cc.egui_ctx);
             craft_desktop_theme::follow(&cc.egui_ctx);
+            localsound_ui_egui::appearance::ask_the_desktop();
             app.autosave_dir = env.config_dir.as_ref().map(|d| d.join("Autosave"));
             app.leftovers = app.autosave_dir.as_deref().map(localsound_engine::autosave::leftovers).unwrap_or_default();
             app.preset_dir = env.config_dir.as_ref().map(|d| d.join("Presets"));

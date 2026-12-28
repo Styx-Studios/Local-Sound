@@ -324,7 +324,9 @@ fn workspace(app: &mut SoundApp, ctx: &egui::Context) {
         return;
     }
     egui::Window::new("Workspace").open(&mut open).default_size(vec2(460.0, 420.0)).show(ctx, |ui| {
-        let dir = if app.ui.workspace_dir.is_empty() { std::env::var("HOME").unwrap_or_else(|_| ".".into()) } else { app.ui.workspace_dir.clone() };
+        // The user's folder first; nothing is listed when the app was given none.
+        let home = app.services.home.as_deref().and_then(std::path::Path::to_str).unwrap_or_default();
+        let dir = if app.ui.workspace_dir.is_empty() { home.to_owned() } else { app.ui.workspace_dir.clone() };
         ui.horizontal(|ui| {
             if ui.button("⬆").on_hover_text("Parent folder").clicked()
                 && let Some(p) = std::path::Path::new(&dir).parent()
@@ -424,12 +426,12 @@ pub fn recall_configuration(app: &mut SoundApp, saved: &Value) -> Result<(), Str
 
 /// The audio systems as last enumerated (enumerating probes devices: done when the window opens
 /// and on Refresh, not every frame).
-fn audio_systems(ctx: &egui::Context, refresh: bool) -> Arc<Vec<AudioSystem>> {
+fn audio_systems(app: &SoundApp, ctx: &egui::Context, refresh: bool) -> Arc<Vec<AudioSystem>> {
     let id = egui::Id::unique("audio_systems");
     if !refresh && let Some(s) = ctx.data(|d| d.get_temp::<Arc<Vec<AudioSystem>>>(id)) {
         return s;
     }
-    let s = Arc::new(localsound_playback::devices::audio_systems());
+    let s = Arc::new(localsound_playback::devices::audio_systems(app.services.audio));
     ctx.data_mut(|d| d.insert_temp(id, Arc::clone(&s)));
     s
 }
@@ -483,7 +485,7 @@ pub fn playback_engine(app: &mut SoundApp, ctx: &egui::Context) {
     let mut draft = ctx.data(|d| d.get_temp::<AudioConfig>(draft_id)).unwrap_or_else(|| app.ui.audio.clone());
     let mut refresh = false;
     let mut apply = false;
-    let systems = audio_systems(ctx, false);
+    let systems = audio_systems(app, ctx, false);
     win(ctx, &mut open, "Playback Engine", vec2(460.0, 360.0), |ui| {
         let t = Tokens::current();
         egui::Grid::new("pe").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
@@ -572,7 +574,7 @@ pub fn playback_engine(app: &mut SoundApp, ctx: &egui::Context) {
         }
     });
     if refresh {
-        audio_systems(ctx, true);
+        audio_systems(app, ctx, true);
     }
     if apply && let Err(e) = app.apply_audio_config(draft.clone()) {
         app.ui.status = e;
@@ -619,7 +621,7 @@ pub fn audio_device_command(app: &mut SoundApp, p: &serde_json::Value) -> Result
     });
     let mut out = json!({"config": app.ui.audio, "device": device});
     if p.get("list").and_then(Value::as_bool).unwrap_or(false) {
-        out["systems"] = json!(localsound_playback::devices::audio_systems());
+        out["systems"] = json!(localsound_playback::devices::audio_systems(app.services.audio));
     }
     Ok(out)
 }

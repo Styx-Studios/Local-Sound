@@ -141,9 +141,8 @@ mod config_tests {
     #[test]
     fn native_file_reload_preserves_edit_mix_and_hidden_floating_panels() {
         use localsound_ui_egui::{MainWindow, Services, SoundApp, docking::Panel};
-        let directory = std::env::temp_dir().join(format!("localsound-dock-prefs-{}", std::process::id()));
+        let directory = localsound_testkit::scratch("dock-prefs");
         let path = directory.join("ui.json");
-        let _ = std::fs::remove_dir_all(&directory);
         let mut app = SoundApp::new(localsound_engine::Engine::default(), None, Services::default());
         app.run("ui.dock", serde_json::json!({"operation":"float","panel":"tracks","rect":[80,90,260,400]})).unwrap();
         app.run("ui.dock", serde_json::json!({"operation":"close","panel":"tracks"})).unwrap();
@@ -180,7 +179,7 @@ mod config_tests {
     #[test]
     fn future_edit_and_mix_layouts_preserve_other_preferences_and_the_original_file() {
         use localsound_ui_egui::{Services, SoundApp};
-        let directory = std::env::temp_dir().join(format!("localsound-future-dock-prefs-{}", std::process::id()));
+        let directory = localsound_testkit::scratch("future-dock-prefs");
         std::fs::create_dir_all(&directory).unwrap();
         let path = directory.join("ui.json");
         let mut app = SoundApp::new(localsound_engine::Engine::default(), None, Services::default());
@@ -210,7 +209,7 @@ mod config_tests {
 
     #[test]
     fn settings_from_before_dock_columns_load_with_the_default_layouts() {
-        let directory = std::env::temp_dir().join(format!("localsound-split-frame-prefs-{}", std::process::id()));
+        let directory = localsound_testkit::scratch("split-frame-prefs");
         std::fs::create_dir_all(&directory).unwrap();
         let path = directory.join("ui.json");
         let split_frames = serde_json::json!({"layout": {"root": {"Split": {
@@ -239,7 +238,7 @@ mod config_tests {
 
     #[test]
     fn oversized_settings_are_rejected_and_preserved() {
-        let directory = std::env::temp_dir().join(format!("localsound-bounded-prefs-{}", std::process::id()));
+        let directory = localsound_testkit::scratch("bounded-prefs");
         std::fs::create_dir_all(&directory).unwrap();
         let path = directory.join("ui.json");
         let bytes = vec![b' '; MAX_UI_BYTES as usize + 1];
@@ -300,8 +299,7 @@ mod config_tests {
 
     #[test]
     fn portable_txt_beside_the_exe_keeps_settings_next_to_it() {
-        let exe = std::env::temp_dir().join(format!("localsound-portable-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&exe);
+        let exe = localsound_testkit::scratch("portable");
         std::fs::create_dir_all(&exe).unwrap();
         let vars = [("APPDATA", "/roaming")];
         assert_eq!(resolve_with_exe(&vars, &exe), Some(PathBuf::from("/roaming/Local Sound")), "no marker: the profile");

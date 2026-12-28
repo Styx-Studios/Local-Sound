@@ -28,6 +28,9 @@ craft-mcp = { path = "libs/craft-libs/crates/mcp/" }
 craft-docpath = { path = "libs/craft-libs/crates/docpath/" }
 # Widgets, icons and theme tokens of the UI (libs/craft-libs/crates/ui).
 craft-ui = { path = "libs/craft-libs/crates/ui/", features = ["serde"] }
+# The window's start (libs/craft-libs/crates/platform): which graphics driver it may use, the second try when the
+# first fails, and what the person is told when nothing opens.
+craft-platform = { path = "libs/craft-libs/crates/platform/", features = ["eframe"] }
 # Test helper: Tab reaches every input widget of a screen (dev-dependency only); source of truth in local-libs.
 craft-a11y = { path = "libs/craft-libs/crates/a11y/" }
 
@@ -42,6 +45,8 @@ localsound-engine = { path = "crates/engine" }
 localsound-playback = { path = "crates/playback" }
 localsound-automation = { path = "crates/automation" }
 localsound-ui-egui = { path = "crates/ui-egui" }
+# Test helper: a folder of a test's own, gone when it ends (dev-dependency only).
+localsound-testkit = { path = "crates/testkit" }
 
 # foundation
 log = "0.4"

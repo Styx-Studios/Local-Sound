@@ -1,0 +1,12 @@
+[package]
+name = "localsound-testkit"
+description = "Local Sound test tooling (dev-dependency only): folders of a test's own, gone when it ends"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

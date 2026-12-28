@@ -1,13 +1,9 @@
 use super::*;
 use log::Log;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 
 fn temp_dir(tag: &str) -> PathBuf {
-    static N: AtomicUsize = AtomicUsize::new(0);
-    let d = std::env::temp_dir().join(format!("localsound-logging-{tag}-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
-    let _ = std::fs::remove_dir_all(&d);
-    d
+    localsound_testkit::scratch(tag)
 }
 
 fn read(path: &Path) -> String {
@@ -151,7 +147,6 @@ fn rotation_keeps_the_previous_logs_and_starts_an_empty_file() {
     assert_eq!(read(&dir.join("localsound.1.log")), "run 3");
     assert_eq!(read(&dir.join("localsound.2.log")), "run 2");
     assert!(!dir.join("localsound.3.log").exists(), "only {KEEP} old logs are kept");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -184,7 +179,6 @@ fn lines_logged_before_the_file_exists_are_written_when_it_is_attached() {
     sink.attach(file);
     sink.write("late\n");
     assert_eq!(read(&path), "early 1\nearly 2\nlate\n");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -200,7 +194,6 @@ fn the_pending_buffer_is_bounded_and_says_how_much_it_dropped() {
     assert_eq!(text.lines().filter(|l| l.starts_with("line ")).count(), MAX_PENDING);
     assert_eq!(text.matches("5 earlier log lines were dropped").count(), 1, "{text}");
     assert!(text.contains("line 0\n") && !text.contains(&format!("line {MAX_PENDING}\n")));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -215,7 +208,6 @@ fn exactly_max_pending_lines_drop_nothing() {
     let text = read(&path);
     assert_eq!(text.lines().count(), MAX_PENDING);
     assert!(!text.contains("dropped"), "{text}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -230,7 +222,6 @@ fn the_file_stops_at_its_size_cap_with_one_note() {
     let text = read(&path);
     assert_eq!(text.lines().filter(|l| l.starts_with("line ")).count(), 3, "{text}");
     assert_eq!(text.matches("log file reached 100 bytes").count(), 1, "{text}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -254,7 +245,6 @@ fn the_logger_filters_records_and_writes_them_to_the_attached_file() {
     let second = AppLogger::new(Filter::parse(DEFAULT_FILTER), false);
     assert_eq!(second.attach_dir(&dir).expect("attach again"), dir.join(LOG_FILE));
     assert_eq!(read(&dir.join("localsound.1.log")), text);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -274,7 +264,6 @@ fn records_from_many_threads_are_whole_lines() {
     let text = read(&path);
     assert_eq!(text.lines().count(), 400);
     assert!(text.lines().all(|l| l.ends_with("localsound: from a worker")), "{text}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -314,7 +303,6 @@ fn a_poisoned_lock_does_not_stop_logging() {
     assert!(logger.sink.is_poisoned());
     record(&logger, log::Level::Info, "localsound", "after the panic");
     assert!(read(&path).contains("after the panic"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 // Realtime audio: the audio thread never takes the sink lock or touches the file.
@@ -338,7 +326,6 @@ fn an_audio_thread_record_never_waits_for_the_sink() {
         assert!(done, "the audio thread blocked on the sink lock");
     });
     assert_eq!(read(&path), "", "nothing is written from the audio thread itself");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -372,7 +359,6 @@ fn the_first_audio_thread_record_is_written_later_with_a_count_of_the_rest() {
     assert_eq!(tail.len(), 2, "{text}");
     assert!(tail.first().is_some_and(|l| l.contains(" ERROR [audio] localsound_dsp::ffi: clap plugin: out of voices")), "{text}");
     assert!(tail.get(1).is_some_and(|l| l.ends_with("localsound: UI thread")), "{text}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -388,5 +374,4 @@ fn a_long_audio_thread_record_is_cut_at_a_character_boundary() {
     assert!(message.ends_with("…\n"), "{text}");
     assert!(message.len() <= REALTIME_MESSAGE_BYTES + "…\n".len(), "{}", message.len());
     assert!(message.trim_end_matches(['…', '\n']).chars().all(|c| c == 'é'));
-    let _ = std::fs::remove_dir_all(&dir);
 }

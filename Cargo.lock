@@ -2789,6 +2789,7 @@ dependencies = [
  "localsound-automation",
  "localsound-engine",
  "localsound-playback",
+ "localsound-testkit",
  "localsound-ui-egui",
  "log",
  "muda",
@@ -2819,6 +2820,7 @@ dependencies = [
  "craft-mcp",
  "localsound-audio-io",
  "localsound-engine",
+ "localsound-testkit",
  "localsound-time",
  "log",
  "serde_json",
@@ -2837,6 +2839,7 @@ dependencies = [
  "localsound-automation",
  "localsound-dsp",
  "localsound-engine",
+ "localsound-testkit",
  "same-file",
  "serde",
  "serde_json",
@@ -2864,6 +2867,7 @@ dependencies = [
  "localsound-midi",
  "localsound-mix",
  "localsound-model",
+ "localsound-testkit",
  "localsound-time",
  "log",
  "proptest",
@@ -2918,11 +2922,16 @@ dependencies = [
  "localsound-dsp",
  "localsound-mix",
  "localsound-model",
+ "localsound-testkit",
  "localsound-time",
  "log",
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "localsound-testkit"
+version = "0.2.8"
 
 [[package]]
 name = "localsound-time"
@@ -2951,6 +2960,7 @@ dependencies = [
  "localsound-mix",
  "localsound-model",
  "localsound-playback",
+ "localsound-testkit",
  "localsound-time",
  "log",
  "serde",

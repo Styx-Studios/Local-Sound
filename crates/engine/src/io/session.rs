@@ -95,7 +95,7 @@ mod save_tests {
     fn autosave_copy_leaves_document_untouched_and_reuses_audio() {
         let mut e = crate::demo::demo_engine();
         e.execute("mix.volume", &serde_json::json!({"track": "Kick", "db": -7.0})).unwrap();
-        let dir = std::env::temp_dir().join(format!("localsound-autosave-{}", std::process::id()));
+        let dir = localsound_testkit::scratch("autosave");
         let path = dir.join("Midnight Groove.localsound");
         let p = path.to_string_lossy().into_owned();
         let n1 = save_copy(&e, &p).unwrap();
@@ -106,7 +106,6 @@ mod save_tests {
         let mut r = Engine::default();
         open_session(&mut r, &p).unwrap();
         assert_eq!(r.session().track_by_name("Kick").unwrap().mixer.volume_db, -7.0);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn with_take(level: f32) -> Engine {
@@ -127,8 +126,7 @@ mod save_tests {
 
     #[test]
     fn saving_never_replaces_audio_of_another_session() {
-        let dir = std::env::temp_dir().join(format!("localsound-no-replace-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("no-replace");
         let path = |p: &str| dir.join(p).to_string_lossy().into_owned();
         save_session(&mut with_take(0.5), &path("A/A.localsound")).unwrap();
         save_session(&mut with_take(-0.25), &path("A/A v2.localsound")).unwrap();
@@ -139,13 +137,11 @@ mod save_tests {
             r.session().pool.get(r.session().sources[0].id).unwrap().buffer.channels[0][0]
         });
         assert_eq!(levels, [0.5, -0.25, 0.75, 0.75]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn consolidating_twice_keeps_both_renders() {
-        let dir = std::env::temp_dir().join(format!("localsound-consolidate-twice-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("consolidate-twice");
         let path = dir.join("Song.localsound").to_string_lossy().into_owned();
         let mut e = crate::demo::demo_engine();
         let kick = e.session().track_by_name("Kick").unwrap().id;
@@ -156,13 +152,11 @@ mod save_tests {
         e.execute("edit.consolidate", &json!({"tracks": [kick.0], "start": 1_400_000, "end": 1_500_000})).unwrap();
         save_session(&mut e, &path).unwrap();
         assert!(render(&reopen(&path)) == render(&e));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn saving_after_undo_reuses_the_saved_audio() {
-        let dir = std::env::temp_dir().join(format!("localsound-undo-resave-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("undo-resave");
         let path = dir.join("Song.localsound").to_string_lossy().into_owned();
         let mut e = with_take(0.5);
         e.execute("track.new", &json!({})).unwrap();
@@ -170,13 +164,11 @@ mod save_tests {
         e.execute("edit.undo", &json!({})).unwrap();
         assert_eq!(save_session(&mut e, &path).unwrap(), 0);
         assert_eq!(std::fs::read_dir(dir.join("Audio Files")).unwrap().count(), 1);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn saved_audio_is_trusted_only_in_the_folder_it_was_saved_in() {
-        let dir = std::env::temp_dir().join(format!("localsound-own-folder-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("own-folder");
         let path = |p: &str| dir.join(p).to_string_lossy().into_owned();
         let level = |r: &Engine| r.session().pool.get(r.session().sources[0].id).unwrap().buffer.channels[0][0];
         save_session(&mut with_take(-0.25), &path("B/Other.localsound")).unwrap();
@@ -199,13 +191,11 @@ mod save_tests {
             open_session(&mut r, path("B/Moved.localsound")).unwrap(),
             vec![dir.join("A").join("Audio Files").join("Audio 1_02.wav").display().to_string()]
         );
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn saving_over_another_session_needs_replace() {
-        let dir = std::env::temp_dir().join(format!("localsound-replace-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("replace");
         let path = dir.join("Song.localsound").to_string_lossy().into_owned();
         let mut first = with_take(0.5);
         first.execute("session.save_as", &json!({"path": path})).unwrap();
@@ -227,13 +217,11 @@ mod save_tests {
         second.execute("session.save_as", &json!({"path": path, "replace": true})).unwrap();
         let r = reopen(&path);
         assert_eq!(r.session().pool.get(r.session().sources[0].id).unwrap().buffer.channels[0][0], -0.25);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn saving_keeps_the_last_ten_versions_as_backups() {
-        let dir = std::env::temp_dir().join(format!("localsound-backups-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("backups");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("Song.localsound");
         let mut e = Engine::default();
@@ -247,13 +235,11 @@ mod save_tests {
         let backup = |n: usize| std::fs::read(dir.join(format!("Backups/Song backup {n}.localsound"))).ok();
         assert_eq!(std::fs::read_dir(dir.join("Backups")).unwrap().count(), 10);
         assert_eq!((backup(1), backup(2), backup(11)), (None, Some(versions[1].clone()), Some(versions[10].clone())));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn backup_never_overwrites_an_existing_entry_when_numbers_run_out() {
-        let dir = std::env::temp_dir().join(format!("localsound-backups-full-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("backups-full");
         std::fs::create_dir_all(dir.join("Backups")).unwrap();
         let path = dir.join("Song.localsound");
         std::fs::write(&path, b"session").unwrap();
@@ -265,14 +251,12 @@ mod save_tests {
         std::fs::write(&dest, b"taken").unwrap();
         assert!(copy_new(&path, &dest).is_err());
         assert_eq!(std::fs::read(&dest).unwrap(), b"taken");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(unix)]
     #[test]
     fn backup_never_writes_through_a_link_to_an_outside_file() {
-        let dir = std::env::temp_dir().join(format!("localsound-backups-link-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("backups-link");
         std::fs::create_dir_all(dir.join("Project/Backups")).unwrap();
         let outside = dir.join("outside.txt");
         std::fs::write(&outside, b"sentinel").unwrap();
@@ -284,7 +268,6 @@ mod save_tests {
         std::os::unix::fs::symlink(&outside, &link).unwrap();
         assert!(copy_new(&path, &link).is_err());
         assert_eq!(std::fs::read(&outside).unwrap(), b"sentinel");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -295,8 +278,7 @@ mod save_tests {
         add_source(&mut s, "tone", loud, Some("Audio Files/tone.wav"), FileFormat::Wav);
         add_source(&mut s, "tone", quiet, Some("Audio Files/tone.wav"), FileFormat::Wav);
         let mut e = Engine::new(s);
-        let dir = std::env::temp_dir().join(format!("localsound-shared-path-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("shared-path");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("Shared.localsound");
         save_session(&mut e, &path.to_string_lossy()).unwrap();
@@ -306,7 +288,6 @@ mod save_tests {
         let a = std::fs::read(dir.join(&paths[0])).unwrap();
         let b = std::fs::read(dir.join(&paths[1])).unwrap();
         assert_ne!(a, b);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
@@ -318,8 +299,7 @@ mod open_tests {
 
     #[test]
     fn a_file_named_by_many_sources_is_decoded_once() {
-        let dir = std::env::temp_dir().join(format!("localsound-shared-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("shared");
         std::fs::create_dir_all(&dir).unwrap();
         let audio = AudioBuffer { sample_rate: 48_000, channels: vec![vec![0.25; 480]] };
         std::fs::write(dir.join("k.wav"), localsound_audio_io::encode(&audio, &EncodeOptions::default()).unwrap()).unwrap();
@@ -334,13 +314,11 @@ mod open_tests {
         let (sources, pool) = (&e.session().sources, &e.session().pool);
         let first = pool.get(sources[0].id).unwrap();
         assert!(sources.iter().all(|src| pool.get(src.id).is_some_and(|a| Arc::ptr_eq(a, first))));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn sources_playing_one_file_share_it_when_saved() {
-        let dir = std::env::temp_dir().join(format!("localsound-shared-save-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("shared-save");
         std::fs::create_dir_all(dir.join("Audio Files")).unwrap();
         let audio = AudioBuffer { sample_rate: 48_000, channels: vec![vec![0.25; 480]] };
         std::fs::write(dir.join("Audio Files/k.wav"), localsound_audio_io::encode(&audio, &EncodeOptions::default()).unwrap()).unwrap();
@@ -357,7 +335,6 @@ mod open_tests {
         assert!(e.session().sources.iter().all(|src| src.path == "Audio Files/k.wav"));
         assert_eq!(save_copy(&e, &dir.join("copy/Song.localsound").to_string_lossy()).unwrap(), 1);
         assert_eq!(std::fs::read_dir(dir.join("copy/Audio Files")).unwrap().count(), 1);
-        let _ = std::fs::remove_dir_all(&dir);
     }
     #[test]
     fn stored_paths_are_taken_from_the_session_folder() {
@@ -371,8 +348,7 @@ mod open_tests {
 
     #[test]
     fn stored_media_paths_are_followed_only_on_this_computer() {
-        let dir = std::env::temp_dir().join(format!("localsound-stored-paths-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("stored-paths");
         std::fs::create_dir_all(&dir).unwrap();
         let audio = AudioBuffer { sample_rate: 48_000, channels: vec![vec![0.25; 480]] };
         std::fs::write(dir.join("k.wav"), localsound_audio_io::encode(&audio, &EncodeOptions::default()).unwrap()).unwrap();
@@ -421,7 +397,6 @@ mod open_tests {
         let mut r = Engine::default();
         assert!(open_session(&mut r, &path).unwrap().is_empty());
         assert!(r.session().pool.get(r.session().sources[0].id).is_some());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
@@ -433,8 +408,7 @@ mod pipe_tests {
 
     #[test]
     fn a_pipe_named_as_media_is_refused_not_waited_on() {
-        let dir = std::env::temp_dir().join(format!("localsound-pipe-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("pipe");
         std::fs::create_dir_all(&dir).unwrap();
         let fifo = dir.join("pipe.wav");
         assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
@@ -453,6 +427,5 @@ mod pipe_tests {
         let (imported, opened) = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
         assert!(!imported);
         assert_eq!(opened.unwrap(), [fifo.display().to_string()]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

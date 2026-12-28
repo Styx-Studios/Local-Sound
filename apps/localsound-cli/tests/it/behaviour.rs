@@ -35,8 +35,7 @@ fn invoke_env(dir: &Path, args: &[&str], control_port: Option<&str>) -> Invoke {
 
 /// A fresh directory holding `in.wav` (200 samples, 16-bit mono, 48 kHz) and `s.txt` (a one-command script).
 fn sandbox(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sc-cli-behaviour-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = localsound_testkit::scratch(&format!("cli-behaviour-{tag}"));
     std::fs::create_dir_all(&dir).unwrap();
     let mut buf = AudioBuffer::new(48_000, 1, 200);
     for (i, d) in buf.channels[0].iter_mut().enumerate() {
@@ -558,7 +557,6 @@ fn non_unicode_file_names() {
     std::fs::rename(dir.join("s.localsound"), latin1("localsound")).unwrap();
     let (code, err) = run(vec!["info".into(), latin1("localsound").into()]);
     assert_eq!(code, 0, "{err}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Engine output paths enter JSON, so invalid Unicode must be refused even on a filesystem
@@ -579,5 +577,4 @@ fn non_unicode_session_outputs_are_rejected() {
         assert!(err.contains("caf\u{FFFD}.") && err.contains("not valid Unicode"), "{err}");
         assert!(out.is_empty());
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -727,13 +727,12 @@ mod stem_tests {
     #[test]
     fn stems_one_file_per_track() {
         let mut e = crate::demo::demo_engine();
-        let dir = std::env::temp_dir().join(format!("localsound-stems-{}", std::process::id()));
+        let dir = localsound_testkit::scratch("stems");
         let r = e
             .execute("file.bounce_stems", &serde_json::json!({"dir": dir.to_string_lossy(), "start": {"seconds": 10.0}, "end": {"seconds": 11.0}}))
             .unwrap();
         let n = r["files"].as_array().map_or(0, Vec::len);
         assert_eq!(n, 7, "{r}");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The largest gap between the 16-bit stem in `dir16` and the 32-bit float one in `dir32`, in LSBs.
@@ -757,7 +756,7 @@ mod stem_tests {
     #[test]
     fn stems_dither_only_when_asked() {
         let mut e = crate::demo::demo_engine();
-        let root = std::env::temp_dir().join(format!("localsound-stems-dither-{}", std::process::id()));
+        let root = localsound_testkit::scratch("stems-dither");
         let mut bounce = |name: &str, extra: serde_json::Value| {
             let dir = root.join(name);
             let mut p = serde_json::json!({"dir": dir.to_string_lossy(), "start": {"seconds": 10.0}, "end": {"seconds": 10.5}});
@@ -776,6 +775,5 @@ mod stem_tests {
         let dithered_error = max_error_lsb(&dithered, &float);
         assert!(plain_error <= 0.5 + 1e-3, "{plain_error}");
         assert!(dithered_error > 0.6, "{dithered_error}");
-        let _ = std::fs::remove_dir_all(&root);
     }
 }

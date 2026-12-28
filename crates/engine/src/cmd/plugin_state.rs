@@ -92,8 +92,7 @@ mod tests {
         assert_eq!(e.can_undo(), undo_before, "not undoable");
         assert!(e.journal.iter().all(|(id, _)| id != "mix.insert_state"), "not journaled");
         // Survives save/load.
-        let dir = std::env::temp_dir().join(format!("localsound-insert-state-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch("insert-state");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("s.localsound");
         e.execute("session.save", &json!({"path": path.to_string_lossy()})).unwrap();

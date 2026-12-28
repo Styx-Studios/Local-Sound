@@ -142,7 +142,7 @@ mod tests {
     use serde_json::json;
 
     fn tone_wav(name: &str) -> String {
-        let dir = std::env::temp_dir().join(format!("sc-ui-import-{}", std::process::id()));
+        let dir = localsound_testkit::scratch("ui-import");
         std::fs::create_dir_all(&dir).unwrap();
         let tone: Vec<f32> = (0..9_600).map(|i| (i as f32 * 0.05).sin() * 0.2).collect();
         let buf = localsound_audio_io::AudioBuffer { sample_rate: 48_000, channels: vec![tone.clone(), tone] };

@@ -20,6 +20,19 @@ pub(crate) fn format_rank(f: cpal::SampleFormat) -> Option<usize> {
     FORMATS.iter().position(|x| *x == f)
 }
 
+/// Whether a player or a recorder may ask the system for its devices.
+///
+/// Off unless it is turned on, which only the app's `main` does: a test never plays through the speakers, opens a
+/// microphone or probes a driver.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Devices {
+    /// No device: a silent clock keeps the transport's time, there is no input, and nothing is listed.
+    #[default]
+    Off,
+    /// The devices of this machine.
+    System,
+}
+
 /// The user's audio device choice. Every field is optional: `None` means "the system default".
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -93,8 +106,12 @@ fn describe(d: &cpal::Device, default_name: Option<&str>, output: bool) -> Optio
 }
 
 /// Every audio system on this machine with its devices. Enumerating can take a moment (some
-/// systems probe each device): call it when the settings window opens, not every frame.
-pub fn audio_systems() -> Vec<AudioSystem> {
+/// systems probe each device): call it when the settings window opens, not every frame. None with
+/// [`Devices::Off`].
+pub fn audio_systems(devices: Devices) -> Vec<AudioSystem> {
+    if devices == Devices::Off {
+        return Vec::new();
+    }
     let default_id = cpal::default_host().id();
     cpal::available_hosts()
         .into_iter()
@@ -285,6 +302,13 @@ mod tests {
     }
 
     #[test]
+    fn nothing_is_listed_unless_the_devices_are_on() {
+        assert_eq!(Devices::default(), Devices::Off, "only the app's `main` turns them on");
+        assert_eq!(audio_systems(Devices::Off), []);
+    }
+
+    #[test]
+    #[ignore = "asks this machine's audio drivers for their devices"]
     fn unknown_systems_and_devices_fall_back_to_the_defaults() {
         let cfg = AudioConfig { system: Some("No Such System".into()), ..Default::default() };
         assert_eq!(host(&cfg).id(), cpal::default_host().id());
@@ -295,8 +319,9 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "asks this machine's audio drivers for their devices"]
     fn enumeration_does_not_fail() {
-        let systems = audio_systems();
+        let systems = audio_systems(Devices::System);
         // Every listed system has a name; on a machine without audio the lists are just empty.
         assert!(systems.iter().all(|s| !s.name.is_empty()));
         assert!(systems.iter().filter(|s| s.is_default).count() <= 1);

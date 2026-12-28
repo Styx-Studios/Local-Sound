@@ -205,7 +205,7 @@ mod tests {
             s.track_mut(t).unwrap().playlist_mut().unwrap().clips.push(Clip::audio(cid, "dc", SourceId(77), 0, 0, 4800));
         }
         e.execute("mix.surround_pan", &json!({"track": t.0, "x": 0.0, "y": 1.0})).unwrap();
-        let dir = std::env::temp_dir().join(format!("sc-surround-{}", std::process::id()));
+        let dir = localsound_testkit::scratch("surround");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("mix.wav");
         let ps = path.to_string_lossy().to_string();
@@ -227,6 +227,5 @@ mod tests {
         let f = r["files"][0].as_str().unwrap().to_string();
         let (_, buf) = localsound_audio_io::decode(&std::fs::read(&f).unwrap(), Some("wav")).unwrap();
         assert_eq!(buf.channels.len(), 8);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

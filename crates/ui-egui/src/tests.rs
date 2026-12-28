@@ -116,7 +116,7 @@ fn record_with_nothing_armed_says_what_to_do() {
 
 #[test]
 fn a_hidden_window_still_autosaves() {
-    let dir = std::env::temp_dir().join(format!("localsound-hidden-autosave-{}", std::process::id()));
+    let dir = localsound_testkit::scratch("hidden-autosave");
     let mut app = SoundApp::new(localsound_engine::demo::demo_engine(), None, Services::default());
     app.autosave_dir = Some(dir.clone());
     app.run("track.new", json!({"count": 1, "format": "mono"})).unwrap();

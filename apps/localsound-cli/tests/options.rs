@@ -2,13 +2,14 @@
 // Integration tests: unwrapping and panicking on failure is fine here, unlike in shipped code (AGENTS.md).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "it/program.rs"]
+mod program;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn bin() -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_localsound-cli"));
-    cmd.env("LOCALSOUND_NO_PREFS", "1");
-    cmd
+    crate::program::program()
 }
 
 fn run(args: &[&str]) -> Output {
@@ -16,8 +17,7 @@ fn run(args: &[&str]) -> Output {
 }
 
 fn tmpdir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sc-cli-options-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = localsound_testkit::scratch(&format!("cli-options-{tag}"));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }

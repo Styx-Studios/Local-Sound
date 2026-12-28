@@ -294,9 +294,7 @@ pub fn leftovers(root: &Path) -> Vec<Leftover> {
                 let name = named.unwrap_or_else(|| dir.file_name().unwrap_or_default().to_string_lossy().into_owned());
                 out.push(Leftover { dir, name, origin, saved, recording });
             }
-            _ => {
-                let _ = std::fs::remove_dir_all(&dir);
-            }
+            _ => {}
         }
     }
     out.sort_by_key(|l| std::cmp::Reverse(l.saved));
@@ -451,8 +449,7 @@ mod tests {
     use serde_json::json;
 
     fn folder(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("localsound-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = localsound_testkit::scratch(name);
         dir
     }
 
@@ -503,7 +500,6 @@ mod tests {
         let paths: Vec<_> = r.session().sources.iter().map(|s| (s.path.starts_with("Audio Files/"), s.unsaved)).collect();
         assert_eq!(paths, [(true, false), (false, true)]);
         assert_eq!(levels(&r), [0.5, -0.25]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -520,7 +516,6 @@ mod tests {
         let mut r = Engine::default();
         recover(&mut r, &leftovers(&dir)[0]).unwrap();
         assert_eq!(levels(&r), [-0.25]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -546,7 +541,6 @@ mod tests {
         let mut r = Engine::default();
         recover(&mut r, &leftovers(&root)[0]).unwrap();
         assert_eq!(r.session().sources.len(), 6);
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Autosaves are unsaved work: on Unix the folders the autosaver makes are owner-only, and an
@@ -590,7 +584,6 @@ mod tests {
         assert_eq!((mode(&earlier), mode(&earlier.join("Audio Files"))), (0o755, 0o700));
         w.close(false);
         w.flush().unwrap();
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
@@ -622,7 +615,6 @@ mod tests {
         let mut again = Engine::default();
         recover(&mut again, &leftovers(&root)[0]).unwrap();
         assert_eq!((clips(&again), again.session().sources.len()), (vec![(48_000, 480)], 1), "placed once");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -669,7 +661,6 @@ mod tests {
         for (path, bytes) in &files {
             assert_eq!(&std::fs::read(path).unwrap(), bytes, "{} untouched", path.display());
         }
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -684,7 +675,6 @@ mod tests {
         dirs.dedup();
         assert_eq!(dirs.len(), made.len());
         drop(made);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -714,6 +704,5 @@ mod tests {
         assert_eq!(levels(&reopened), [0.5]);
         Autosave::create(&root, "Song").unwrap().discard();
         assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

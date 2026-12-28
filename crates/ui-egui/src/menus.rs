@@ -594,10 +594,7 @@ pub fn run_ui_command(app: &mut SoundApp, id: &str, p: &Value) -> Option<Result<
         json!({"value": *v})
     };
     let r = match id {
-        "app.checkForUpdates" | "help.checkForUpdates" => {
-            crate::updates_ui::check(app);
-            json!({})
-        }
+        "app.checkForUpdates" | "help.checkForUpdates" => return Some(crate::updates_ui::check(app).map(|()| json!({}))),
         "window.mix" => {
             app.ui.window = MainWindow::Mix;
             app.focus_mix = app.ui.mix_separate;
@@ -831,7 +828,7 @@ mod tests {
         assert!(invoke_shortcut_dialog(&mut app, "session.save"));
         app.dialogs.open = None;
 
-        let dir = std::env::temp_dir().join(format!("localsound-save-{}", std::process::id()));
+        let dir = localsound_testkit::scratch("save");
         let path = dir.join("Song.localsound");
         app.run("session.save_as", json!({"path": path.to_string_lossy()})).unwrap();
         app.run("track.new", json!({})).unwrap();
@@ -839,7 +836,6 @@ mod tests {
         invoke_menu(&mut app, "session.save", "File > Save Session");
         assert!(app.dialogs.open.is_none());
         assert!(!app.engine.is_dirty());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -19,5 +19,9 @@ log.workspace = true
 thiserror.workspace = true
 clap.workspace = true
 
+[dev-dependencies]
+# Folders of a test's own.
+localsound-testkit.workspace = true
+
 [lints]
 workspace = true

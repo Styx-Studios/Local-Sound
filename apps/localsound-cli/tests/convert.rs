@@ -2,14 +2,15 @@
 // Integration tests: unwrapping and panicking on failure is fine here, unlike in shipped code (AGENTS.md).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "it/program.rs"]
+mod program;
+
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use localsound_audio_io::{AudioBuffer, BitDepth, EncodeOptions, FileFormat};
 
 fn tmpdir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sc-cli-convert-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = localsound_testkit::scratch(&format!("cli-convert-{tag}"));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -25,14 +26,7 @@ fn write_wav16(path: &Path, samples: &[i16]) {
 }
 
 fn convert(input: &Path, output: &Path, extra: &[&str]) {
-    let o = Command::new(env!("CARGO_BIN_EXE_localsound-cli"))
-        .env("LOCALSOUND_NO_PREFS", "1")
-        .arg("convert")
-        .arg(input)
-        .arg(output)
-        .args(extra)
-        .output()
-        .unwrap();
+    let o = program::program().arg("convert").arg(input).arg(output).args(extra).output().unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
 }
 
@@ -69,7 +63,6 @@ fn convert_copies_samples_when_nothing_is_lost() {
     let out = dir.join("forced.wav");
     convert(&silence, &out, &["--bit-depth", "16", "--dither"]);
     assert!(steps16(&out).iter().any(|s| *s != 0.0), "--dither did not dither");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -91,5 +84,4 @@ fn convert_dithers_when_reducing_depth_unless_told_not_to() {
     let plain = dir.join("p16.wav");
     convert(&src, &plain, &["--bit-depth", "16", "--no-dither"]);
     assert!(steps16(&plain).iter().all(|s| *s == 0.0), "--no-dither still dithered");
-    let _ = std::fs::remove_dir_all(&dir);
 }

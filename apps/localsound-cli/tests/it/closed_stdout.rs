@@ -3,9 +3,7 @@
 use std::process::{Command, Stdio};
 
 fn bin() -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_localsound-cli"));
-    cmd.env("LOCALSOUND_NO_PREFS", "1");
-    cmd
+    crate::program::program()
 }
 
 /// Drop the read end so the child's stdout writes fail with `EPIPE`.
@@ -16,8 +14,7 @@ fn closed_stdout() -> std::process::Stdio {
 }
 
 fn temp_dir(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("sc-cli-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = localsound_testkit::scratch(&format!("cli-{name}"));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -46,7 +43,6 @@ fn run_with_closed_stdout_still_bounces_and_saves() {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     assert!(wav.is_file(), "bounce was skipped");
     assert!(session.is_file(), "save was skipped");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -74,7 +70,6 @@ fn script_with_closed_stdout_still_bounces_and_saves() {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     assert!(wav.is_file());
     assert!(session.is_file());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -99,7 +94,6 @@ fn bounce_then_save_with_closed_stdout_writes_the_wav() {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     assert!(wav.is_file());
     assert!(session.is_file());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -120,5 +114,4 @@ fn invalid_bounce_destination_still_fails() {
         .unwrap();
     assert!(!output.status.success(), "a bounce that cannot be written must fail");
     assert!(!missing.exists());
-    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -24,6 +24,8 @@ craft-docpath.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+# Folders of a test's own.
+localsound-testkit.workspace = true
 
 [lints]
 workspace = true

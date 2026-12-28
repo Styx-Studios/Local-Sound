@@ -54,6 +54,8 @@ objc2 = "0.6"
 [dev-dependencies]
 # Token folders of a test's own, never the user's.
 craft-mcp = { workspace = true, features = ["testing"] }
+# Folders of a test's own.
+localsound-testkit.workspace = true
 
 [build-dependencies]
 # Icon + VERSIONINFO for localsound.exe; build.rs only uses it when targeting Windows.

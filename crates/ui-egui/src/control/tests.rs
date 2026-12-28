@@ -83,9 +83,9 @@ fn take_callbacks(out: &egui::FullOutput) -> Vec<egui::ScreenshotCallback> {
         .unwrap_or_default()
 }
 
-/// A process-unique temporary PNG path for one test.
+/// A PNG path of the test's own.
 fn tmp(name: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("localsound-shot-{}-{name}.png", std::process::id()))
+    localsound_testkit::scratch(&format!("{name}.png"))
 }
 
 /// A completed capture writes one file and returns its dimensions once; draining the single completion leaves no

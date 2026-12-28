@@ -214,7 +214,7 @@ mod tests {
 
     #[test]
     fn export_then_import_round_trips_audio_clips() {
-        let dir = std::env::temp_dir().join(format!("sc-grp-{}", std::process::id()));
+        let dir = localsound_testkit::scratch("grp");
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("drums.scgrp");
         let path = path.to_string_lossy().to_string();
@@ -238,12 +238,11 @@ mod tests {
         e.undo();
         assert_eq!(e.session().tracks.len(), before);
         assert!(e.session().find_clip(localsound_model::ClipId(placed[0])).is_none());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn import_accepts_audio_names_with_consecutive_dots_but_not_parent_dirs() {
-        let dir = std::env::temp_dir().join(format!("sc-grp-dots-{}", std::process::id()));
+        let dir = localsound_testkit::scratch("grp-dots");
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("drums.scgrp").to_string_lossy().to_string();
         let mut e = crate::demo::demo_engine();
@@ -272,12 +271,11 @@ mod tests {
         std::fs::write(&path, file.to_string()).unwrap();
         let r = e.execute("file.import_clip_groups", &json!({"path": path, "at": 1000, "track": "Bass"}));
         assert!(matches!(r, Err(crate::EngineError::BadParams(..))), "absolute paths are refused: {r:?}");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn imported_clips_carry_no_auto_rename_scheme() {
-        let dir = std::env::temp_dir().join(format!("sc-grp-names-{}", std::process::id()));
+        let dir = localsound_testkit::scratch("grp-names");
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("named.scgrp").to_string_lossy().to_string();
         let mut e = crate::demo::demo_engine();
@@ -287,12 +285,11 @@ mod tests {
         let r = e.execute("file.import_clip_groups", &json!({"path": path, "at": 30_000_000, "track": "Bass"})).unwrap();
         let placed = localsound_model::ClipId(r["clips"][0].as_u64().unwrap());
         assert_eq!(e.session().find_clip(placed).unwrap().1.auto_name, None);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_group_file_from_the_ported_app_opens_and_a_foreign_id_does_not() {
-        let dir = std::env::temp_dir().join(format!("sc-grp-upstream-{}", std::process::id()));
+        let dir = localsound_testkit::scratch("grp-upstream");
         let _ = std::fs::create_dir_all(&dir);
         let note = json!({"pitch": 60, "velocity": 100, "release_velocity": 64, "channel": 0, "start": 0, "length": 4800});
         let clip = json!({"id": 1, "name": "c", "start": 0, "length": 4800, "content": {"Midi": {"sequence": {"notes": [note], "ctrls": []}}}});
@@ -312,12 +309,11 @@ mod tests {
         let own = dir.join("own.scgrp").to_string_lossy().into_owned();
         e.execute("file.export_clip_groups", &json!({"path": own, "clips": [r["clips"][0].as_u64().unwrap()]})).unwrap();
         assert!(std::fs::read_to_string(&own).unwrap().contains(super::FORMAT));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn positions_in_a_group_file_are_kept_within_reach() {
-        let dir = std::env::temp_dir().join(format!("sc-grp-far-{}", std::process::id()));
+        let dir = localsound_testkit::scratch("grp-far");
         let _ = std::fs::create_dir_all(&dir);
         let p = dir.join("far.scgrp");
         let note = json!({"pitch": 60, "velocity": 100, "release_velocity": 64, "channel": 0, "start": i64::MAX, "length": i64::MAX});
@@ -334,12 +330,11 @@ mod tests {
         for cmd in ["edit.duplicate", "event.extract_chords"] {
             assert!(!matches!(e.execute(cmd, &json!({})), Err(crate::EngineError::Internal(..))), "{cmd}");
         }
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn overlapping_clips_of_a_group_keep_their_overlap_on_import() {
-        let dir = std::env::temp_dir().join(format!("sc-grp-overlap-{}", std::process::id()));
+        let dir = localsound_testkit::scratch("grp-overlap");
         let _ = std::fs::create_dir_all(&dir);
         let p = dir.join("overlap.scgrp");
         let note = json!({"pitch": 60, "velocity": 100, "release_velocity": 64, "channel": 0, "start": 0, "length": 100});
@@ -357,12 +352,11 @@ mod tests {
         // The group lands at the insertion point; its clips keep their relative positions and overlap.
         let at = spans.first().map_or(0, |s| s.0);
         assert_eq!(spans, vec![(at, 1000), (at + 600, 1000)]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn fades_sync_point_and_envelope_follow_the_sample_rate() {
-        let dir = std::env::temp_dir().join(format!("sc-grp-rate-{}", std::process::id()));
+        let dir = localsound_testkit::scratch("grp-rate");
         let _ = std::fs::create_dir_all(&dir);
         let p = dir.join("rate.scgrp");
         let mut e = crate::demo::demo_engine();
@@ -379,12 +373,11 @@ mod tests {
         let c = e.session().find_clip(localsound_model::ClipId(r["clips"][0].as_u64().unwrap())).unwrap().1;
         assert_eq!((c.length, c.fade_in.len, c.fade_out.len, c.sync_point), (20_000, 2000, 4000, 1000));
         assert_eq!(c.gain_env.iter().map(|&(at, _)| at).collect::<Vec<_>>(), vec![200, 8000]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_file_named_by_many_ids_becomes_one_source() {
-        let dir = std::env::temp_dir().join(format!("sc-grp-shared-{}", std::process::id()));
+        let dir = localsound_testkit::scratch("grp-shared");
         let _ = std::fs::create_dir_all(&dir);
         let audio = localsound_audio_io::AudioBuffer { sample_rate: 48_000, channels: vec![vec![0.25; 480]] };
         std::fs::write(dir.join("k.wav"), localsound_audio_io::encode(&audio, &localsound_audio_io::EncodeOptions::default()).unwrap()).unwrap();
@@ -397,12 +390,11 @@ mod tests {
         let before = e.session().sources.len();
         let r = e.execute("file.import_clip_groups", &json!({"path": p.to_string_lossy()})).unwrap();
         assert_eq!((r["clips"].as_array().unwrap().len(), e.session().sources.len()), (3, before + 1));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn rejects_foreign_files_and_escaping_paths() {
-        let dir = std::env::temp_dir().join(format!("sc-grp-bad-{}", std::process::id()));
+        let dir = localsound_testkit::scratch("grp-bad");
         let _ = std::fs::create_dir_all(&dir);
         let p = dir.join("x.scgrp");
         std::fs::write(
@@ -414,6 +406,5 @@ mod tests {
         assert!(e.execute("file.import_clip_groups", &json!({"path": p.to_string_lossy()})).is_err());
         std::fs::write(&p, "{}").unwrap();
         assert!(e.execute("file.import_clip_groups", &json!({"path": p.to_string_lossy()})).is_err());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -54,12 +54,10 @@ fn float_bounce_preserves_headroom_and_reports_the_written_levels() {
             }
         }
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("localsound-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = localsound_testkit::scratch(name);
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -103,7 +101,6 @@ fn bounces_write_exactly_the_mix_and_report_its_levels() {
         }
     }
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -120,7 +117,6 @@ fn a_bounce_too_big_for_its_format_fails_and_keeps_the_old_file() {
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
     let err = bounce_stems(&e, &dir.to_string_lossy(), Range::new(0, s.sample_rate.samples(4.1 * 3600.0)), &opts).unwrap_err();
     assert!(err.to_string().contains("4 hours"), "{err}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -135,7 +131,6 @@ fn dropping_an_unfinished_bounce_cancels_it_and_keeps_the_old_file() {
     drop(bounce);
     assert_eq!(std::fs::read(&path).unwrap(), b"old");
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 const PINNED: [[u32; 3]; 2] = [[0xc195_6706, 0xc093_0031, 0xc093_0031], [0xc162_e790, 0xbdcc_ccbf, 0xbdcc_ccbf]];

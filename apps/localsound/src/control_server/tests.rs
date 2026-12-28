@@ -288,7 +288,7 @@ fn the_windows_exit_closes_the_channel() {
     let file = tmp.tokens().file_for_port(port);
     assert!(file.is_file());
     let mut app = crate::App {
-        sound: localsound_ui_egui::SoundApp::new(localsound_engine::Engine::default(), None, crate::services()),
+        sound: localsound_ui_egui::SoundApp::new(localsound_engine::Engine::default(), None, Default::default()),
         logger: None,
         env: crate::env::Env { no_prefs: crate::switch::Switch::On, ..Default::default() },
         frame: craft_window::Frame::Desktop,
